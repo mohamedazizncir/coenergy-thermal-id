@@ -5,6 +5,9 @@ Usage :
 
 Sorties dans <run>/identifiability/ : tableaux CSV (sensibilité, importances,
 cellules de protocole) réutilisés par le notebook.
+
+Si ``error_table.csv.gz`` existe déjà, l'étude est recalculée à partir de ce tableau,
+sans avoir besoin des données brutes.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from thermid.data import TARGET_NAMES, load_dataset
 from thermid.features import excitation_descriptors
@@ -34,21 +38,28 @@ def main() -> None:
     out = args.run / "identifiability"
     out.mkdir(parents=True, exist_ok=True)
 
-    ds = load_dataset(args.cache)
-    pred = np.load(args.run / "test_predictions.npz")
-    idx = pred["idx"]
-    sol = np.asarray(ds.sol[idx])
-    desc = excitation_descriptors(np.asarray(ds.U[idx]), ds.dt_hours)
-    df = error_table(pred["y_true"], pred["y_pred"], sol, ds.sol_names, desc)
-    params = active_parameters(sol, ds.sol_names)
+    table = out / "error_table.csv.gz"
+    if table.exists():
+        df = pd.read_csv(table)
+        sol_names = [c for c in df.columns if not c.startswith(("ape_", "desc_"))]
+        params = active_parameters(df[sol_names].to_numpy(), sol_names)
+        desc_cols = [c for c in df.columns if c.startswith("desc_")]
+    else:
+        ds = load_dataset(args.cache)
+        pred = np.load(args.run / "test_predictions.npz")
+        idx = pred["idx"]
+        sol = np.asarray(ds.sol[idx])
+        desc = excitation_descriptors(np.asarray(ds.U[idx]), ds.dt_hours)
+        df = error_table(pred["y_true"], pred["y_pred"], sol, ds.sol_names, desc)
+        params = active_parameters(sol, ds.sol_names)
+        desc_cols = [f"desc_{k}" for k in desc]
+        df.to_csv(table, index=False)
     print("paramètres actifs :", params)
-    df.to_csv(out / "error_table.csv.gz", index=False)
 
     sens = sensitivity_summary(df, params, list(TARGET_NAMES))
     sens.to_csv(out / "sensitivity.csv", index=False)
     imp = param_importance(df, params, list(TARGET_NAMES))
     imp.to_csv(out / "importance.csv")
-    desc_cols = [f"desc_{k}" for k in desc]
     imp_desc = param_importance(df, desc_cols, list(TARGET_NAMES))
     imp_desc.to_csv(out / "importance_descriptors.csv")
     cells = protocol_cells(df, params, q=4)

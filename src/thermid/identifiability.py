@@ -27,8 +27,20 @@ from thermid.data import TARGET_FAMILY, TARGET_NAMES
 
 
 def active_parameters(sol: np.ndarray, names: list[str]) -> list[str]:
-    """Paramètres de sollicitation qui varient réellement (les autres sont constants)."""
-    return [n for k, n in enumerate(names) if np.unique(sol[:, k]).size > 1]
+    """Paramètres de sollicitation réellement libres.
+
+    Écarte les paramètres constants et ceux qui sont une fonction exacte d'un paramètre
+    déjà retenu (ex. ``prbs_max_duration = 2 × prbs_min_duration``), qui dilueraient
+    l'importance par permutation.
+    """
+    kept: list[int] = []
+    for k in range(len(names)):
+        if np.unique(sol[:, k]).size <= 1:
+            continue
+        if any(abs(spearmanr(sol[:, k], sol[:, j]).statistic) > 0.999 for j in kept):
+            continue
+        kept.append(k)
+    return [names[k] for k in kept]
 
 
 def error_table(
@@ -138,7 +150,10 @@ def protocol_cells(
         except ValueError:
             keys.append(df[p])
     g = df.groupby(keys, observed=True)
-    agg = g[["ape_HLC", "ape_Hb", "ape_CDT"] + [f"ape_{n}" for n in TARGET_NAMES]].mean()
+    cols = list(
+        dict.fromkeys(["ape_HLC", "ape_Hb", "ape_CDT"] + [f"ape_{n}" for n in TARGET_NAMES])
+    )
+    agg = g[cols].mean()
     agg["n"] = g.size()
     centers = g[params].median().add_suffix("_med")
     agg = agg.join(centers)
