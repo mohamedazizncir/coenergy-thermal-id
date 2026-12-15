@@ -1,0 +1,16 @@
+# données (≈ 4 Go bruts + cache) — téléchargées par scripts/download_data.py
+data/
+# poids intermédiaires des ablations (seuls les poids du modèle final sont versionnés)
+artifacts/runs/abl_*/model.pt
+artifacts/**/*.npz
+artifacts/**/*.csv.gz
+artifacts/baselines/*.npy
+# environnement
+.venv/
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+.ruff_cache/
+.pytest_cache/
+artifacts/smoke/
+artifacts/*_local/

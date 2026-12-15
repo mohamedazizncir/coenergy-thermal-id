@@ -1,0 +1,24 @@
+# Test rapide du pipeline en local (17 batchs disponibles) — pas un résultat du rapport
+name: smoke_local
+seed: 0
+train_fraction: 0.03
+val_batches: [17]
+test_batches: [18]
+temp_decimals: 1
+seq_hours: null
+epochs: 1
+batch_size: 256
+lr: 0.002
+weight_decay: 0.0001
+nll_weight: 0.1
+patience: 1
+amp: true
+model:
+  channels: 32
+  n_blocks: 6
+  kernel_size: 3
+  use_gru: true
+  gru_hidden: 32
+  hidden: 128
+  dropout: 0.1
+  use_physics_features: true
