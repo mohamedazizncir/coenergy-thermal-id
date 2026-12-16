@@ -33,6 +33,14 @@ PRETTY = {
     "tau_b": r"$\tau_b$",
     "tau_n": r"$\tau_n$",
     "tau_inf": r"$\tau_\infty$",
+    "max_power_wat": "puissance de chauffe (W)",
+    "prbs_min_duration_hours": "durée min. des créneaux (h)",
+    "prbs_probability_on": "probabilité ON",
+    "desc_energy_kwh": "énergie injectée (kWh)",
+    "desc_frac_on": "fraction du temps allumé",
+    "desc_n_switches": "nombre de commutations",
+    "desc_relax_end_hours": "relaxation finale (h)",
+    "desc_u_std_kw": "écart-type de U (kW)",
 }
 
 
@@ -280,7 +288,7 @@ def plot_binned_errors(curves: dict[tuple[str, str], pd.DataFrame], params: list
                 c["x"], c["lo"] / ref, c["hi"] / ref, color=FAMILY_COLOR[f], alpha=0.15, lw=0
             )
         ax.axhline(1, color="#bbbbbb", lw=0.8)
-        ax.set_xlabel(p)
+        ax.set_xlabel(PRETTY.get(p, p))
     axes[0].set_ylabel("MAPE relative (1 = moyenne)")
     axes[0].legend(fontsize=8.5)
     fig.suptitle(
@@ -322,7 +330,9 @@ def plot_heatmap(
     return fig
 
 
-def plot_tradeoff(cells: pd.DataFrame, front: np.ndarray, color_by: str, path=None):
+def plot_tradeoff(
+    cells: pd.DataFrame, front: np.ndarray, color_by: str, path=None, color_label: str | None = None
+):
     """Compromis HLC ↔ CDT entre protocoles (cellules) + front de Pareto."""
     fig, ax = plt.subplots(figsize=(6.6, 4.8))
     sc = ax.scatter(
@@ -338,7 +348,7 @@ def plot_tradeoff(cells: pd.DataFrame, front: np.ndarray, color_by: str, path=No
     ax.plot(
         f["ape_HLC"], f["ape_CDT"], color=ORANGE, lw=1.6, marker="o", ms=5, label="front de Pareto"
     )
-    fig.colorbar(sc, ax=ax, label=color_by)
+    fig.colorbar(sc, ax=ax, label=color_label or color_by)
     ax.set_xlabel("MAPE HLC (%)")
     ax.set_ylabel("MAPE moyenne des constantes de temps (%)")
     ax.set_title("Chaque point = un protocole (cellule de paramètres)")
@@ -353,19 +363,30 @@ def plot_ablation(df: pd.DataFrame, x: str, path=None, title: str = ""):
     fig, ax = plt.subplots(figsize=(6.4, 3.6))
     for f in ["HLC", "Hb", "CDT"]:
         ax.plot(df[x], df[f], color=FAMILY_COLOR[f], marker="o", ms=5, label=f)
+    # étiquettes en bout de courbe, écartées verticalement pour ne pas se chevaucher
+    ends = sorted(((df[f].iloc[-1], f) for f in ["HLC", "Hb", "CDT"]), reverse=True)
+    span = ax.get_ylim()[1] - ax.get_ylim()[0]
+    pos: list[float] = []
+    for v, f in ends:
+        y = v if not pos else min(v, pos[-1] - 0.06 * span)
+        pos.append(y)
         ax.annotate(
             f,
-            (df[x].iloc[-1], df[f].iloc[-1]),
-            xytext=(6, 0),
-            textcoords="offset points",
+            (df[x].iloc[-1], v),
+            xytext=(df[x].iloc[-1] + 0.015 * (df[x].max() - df[x].min()), y),
+            textcoords="data",
             color=INK,
             va="center",
             fontsize=9,
+            ha="left",
+            xycoords="data",
+            annotation_clip=False,
         )
+    ax.set_xlim(right=df[x].max() + 0.08 * (df[x].max() - df[x].min()))
     ax.set_xlabel(x)
     ax.set_ylabel("R² moyen de la famille (test)")
     ax.set_title(title)
-    ax.legend(fontsize=8.5)
+    ax.legend(fontsize=8.5, loc="upper left")
     fig.tight_layout()
     save(fig, path)
     return fig

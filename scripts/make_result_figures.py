@@ -123,15 +123,19 @@ def main() -> None:
         share = imp[params].clip(lower=0)
         plots.plot_heatmap(
             share,
-            "Importance de chaque paramètre dans l'erreur (permutation)",
-            "baisse de R² quand le paramètre est permuté",
+            "Part de l'erreur due à chaque paramètre",
+            "importance (permutation)",
             fig / "results_importance.png",
             fmt="{:.3f}",
         )
         cells = pd.read_csv(ident / "protocol_cells.csv")
         front = np.load(ident / "pareto_front.npy")
         plots.plot_tradeoff(
-            cells, front, "prbs_min_duration_hours_med", fig / "results_tradeoff.png"
+            cells,
+            front,
+            "prbs_min_duration_hours_med",
+            fig / "results_tradeoff.png",
+            color_label="durée min. des créneaux (h)",
         )
         cells.iloc[front].to_csv(out / "pareto_protocols.csv", index=False)
         best = {f: cells.loc[cells[f"ape_{f}"].idxmin()] for f in ("HLC", "Hb", "CDT")}
