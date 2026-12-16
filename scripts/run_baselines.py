@@ -1,21 +1,22 @@
-"""Ajuste les baselines (constante, 1R1C, ridge, gradient boosting) et les évalue sur le test.
+"""Évalue les deux baselines (médiane, gradient boosting sur 8 indices) sur le test.
 
 Usage :
-    uv run python scripts/run_baselines.py --train-size 400000
+    uv run python scripts/run_baselines.py
 """
 
 from __future__ import annotations
 
 import argparse
-import time
 from pathlib import Path
 
 import numpy as np
 
-from thermid.baselines import BASELINES
 from thermid.data import load_dataset, split_by_batch
-from thermid.features import physics_features
-from thermid.metrics import regression_metrics
+from thermid.evaluate import metrics
+from thermid.features import simple_features
+from thermid.model import BoostingBaseline, MedianBaseline
+
+BASELINES = {"median": MedianBaseline, "boosting": BoostingBaseline}
 
 
 def main() -> None:
@@ -32,23 +33,13 @@ def main() -> None:
     split = split_by_batch(ds.batch, tuple(args.val_batches), tuple(args.test_batches))
     rng = np.random.default_rng(0)
     tr = np.sort(rng.choice(split.train, min(args.train_size, len(split.train)), replace=False))
-    t0 = time.time()
-    F_tr = physics_features(ds.T[tr], ds.U[tr], ds.dt_hours)
-    F_te = physics_features(ds.T[split.test], ds.U[split.test], ds.dt_hours)
-    np.savez_compressed(args.out / "features.npz", F_tr=F_tr, F_te=F_te, tr=tr)
-    print(f"descripteurs : {time.time() - t0:.0f}s")
-    y_tr, y_te = ds.y[tr], ds.y[split.test]
+    X_tr = simple_features(ds.T[tr], ds.U[tr], ds.dt_hours)
+    X_te = simple_features(ds.T[split.test], ds.U[split.test], ds.dt_hours)
     for name, cls in BASELINES.items():
-        t0 = time.time()
-        pred = cls().fit(F_tr, y_tr).predict(F_te)
-        m = regression_metrics(y_te, pred)
-        slug = name.split(" ")[0].lower()
-        m.to_csv(args.out / f"{slug}_metrics.csv")
-        np.save(args.out / f"{slug}_pred.npy", pred.astype(np.float32))
-        print(
-            f"--- {name} ({time.time() - t0:.0f}s)\n"
-            f"{m[['MAE', 'MAPE_%', 'R2']].round(3).to_string()}"
-        )
+        pred = cls().fit(X_tr, ds.y[tr]).predict(X_te)
+        m = metrics(ds.y[split.test], pred)
+        m.to_csv(args.out / f"{name}_metrics.csv")
+        print(f"--- {name}\n{m.round(3).to_string()}")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,22 @@ import numpy as np
 import pandas as pd
 
 from thermid.data import TARGET_NAMES, ThermalDataset
-from thermid.features import T0_CELSIUS, excitation_descriptors
+from thermid.features import T0_CELSIUS
+
+
+def excitation_descriptors(U: np.ndarray, dt_hours: float) -> dict[str, np.ndarray]:
+    """Traduit le signal de chauffe U(t) en grandeurs lisibles (énergie, % allumé…)."""
+    u = np.asarray(U, dtype=np.float64)
+    on = u > 1.0
+    L = u.shape[1]
+    last_on = np.where(on.any(axis=1), L - 1 - np.argmax(on[:, ::-1], axis=1), -1)
+    return {
+        "energy_kwh": u.sum(axis=1) * dt_hours / 1000.0,
+        "frac_on": on.mean(axis=1),
+        "n_switches": np.abs(np.diff(on.astype(np.int8), axis=1)).sum(axis=1),
+        "relax_end_hours": (L - 1 - last_on) * dt_hours,
+        "u_std_kw": u.std(axis=1) / 1000.0,
+    }
 
 
 def sample(ds: ThermalDataset, n: int, seed: int = 0) -> ThermalDataset:

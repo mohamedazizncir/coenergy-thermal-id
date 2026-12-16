@@ -1,0 +1,7 @@
+# Étude : ajout de l'énergie cumulée E(t) en entrée
+name: study_energy
+train_fraction: 0.25   # 400 000 simulations, pour aller vite
+epochs: 8
+temp_decimals: 1
+seq_hours: null
+use_energy: true

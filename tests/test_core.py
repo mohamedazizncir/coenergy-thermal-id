@@ -1,21 +1,15 @@
-"""Tests unitaires (sans données) : contraintes physiques, fit 1R1C, découpage, métriques."""
+"""Tests unitaires (sans données) : règles physiques, entrées, découpage, métriques."""
 
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import torch
 
 from thermid.data import split_by_batch
-from thermid.features import (
-    PHYSICS_FEATURE_NAMES,
-    T0_CELSIUS,
-    make_channels,
-    physics_features,
-    sensor_model,
-)
-from thermid.identifiability import pareto_front
-from thermid.metrics import LogSpaceLoss, family_weights, physics_violations, regression_metrics
-from thermid.models import PhysicsHead, ThermalNet
+from thermid.evaluate import error_by_param, metrics, physics_violations
+from thermid.features import FEATURE_NAMES, make_inputs, sensor_model, simple_features
+from thermid.model import PhysicsHead, ThermalCNN, log_mse_loss
 
 
 def _fake_targets(n: int = 256, seed: int = 0) -> torch.Tensor:
@@ -28,73 +22,55 @@ def _fake_targets(n: int = 256, seed: int = 0) -> torch.Tensor:
     return torch.stack([hlc, share * hlc, (1 - share) * hlc, tb, tn, ti], dim=1)
 
 
-def test_physics_head_constraints_hold_for_any_input() -> None:
+def test_physics_rules_hold_for_any_network_output() -> None:
     head = PhysicsHead(8)
     head.set_stats(_fake_targets())
-    y = head(torch.randn(1000, 8) * 50)  # entrées extrêmes
+    y = head(torch.randn(1000, 8) * 50)  # sorties extrêmes
     v = physics_violations(y.detach().numpy())
     assert all(rate == 0.0 for rate in v.values()), v
 
 
-def test_physics_head_parametrisation_is_invertible() -> None:
+def test_physics_head_can_represent_every_building() -> None:
+    """Toute combinaison d'indicateurs valide correspond à des paramètres de la tête."""
     y = _fake_targets()
     p = PhysicsHead.targets_to_params(y)
-    head = PhysicsHead(1)
-    head.loc.zero_()
-    head.scale.fill_(1.0)
-    with torch.no_grad():
-        head.linear.weight.zero_()
-        head.linear.bias.zero_()
-    # reconstruction directe à partir des paramètres
     hlc = p[:, 0].exp()
     ext = torch.sigmoid(p[:, 1]) * hlc
     tn = p[:, 2].exp()
     ti = tn + p[:, 3].exp()
     tb = ti + p[:, 4].exp()
-    rec = torch.stack([hlc, ext, hlc - ext, tb, tn, ti], dim=1)
-    assert torch.allclose(rec, y, rtol=1e-4)
+    assert torch.allclose(torch.stack([hlc, ext, hlc - ext, tb, tn, ti], dim=1), y, rtol=1e-4)
 
 
-def test_model_forward_shapes_and_constraints() -> None:
-    model = ThermalNet(
-        in_channels=4,
-        n_scalar=len(PHYSICS_FEATURE_NAMES),
-        channels=16,
-        n_blocks=3,
-        gru_hidden=8,
-        hidden=32,
-    )
+def test_cnn_output_shape_and_sum_rule() -> None:
+    model = ThermalCNN(in_channels=2, channels=16, n_blocks=3, hidden=32)
     model.head.set_stats(_fake_targets())
-    x = torch.randn(5, 4, 240)
-    s = torch.randn(5, len(PHYSICS_FEATURE_NAMES))
-    y, lv = model(x, s)
-    assert y.shape == (5, 6) and lv.shape == (5, 6)
+    y = model(torch.randn(5, 2, 240))
+    assert y.shape == (5, 6)
     assert torch.allclose(y[:, 0], y[:, 1] + y[:, 2], rtol=1e-5)
 
 
-def test_rc_fit_recovers_first_order_building() -> None:
-    """Sur un vrai système 1R1C simulé, le fit retrouve H et τ."""
-    dt, L, H, C_kwh = 1 / 30, 240, 200.0, 20.0  # W/K, kWh/K → τ = 100 h
-    rng = np.random.default_rng(0)
-    U = np.repeat(rng.choice([0.0, 6000.0], size=(3, L // 12)), 12, axis=1)
-    T = np.full((3, L), T0_CELSIUS)
-    for k in range(L - 1):
-        T[:, k + 1] = T[:, k] + dt / C_kwh * (U[:, k] / 1000 - H / 1000 * (T[:, k] - T0_CELSIUS))
-    F = physics_features(T, U, dt, temp_decimals=None)
-    i_h, i_tau = PHYSICS_FEATURE_NAMES.index("rc_H"), PHYSICS_FEATURE_NAMES.index("rc_tau")
-    assert np.allclose(F[:, i_h], H, rtol=0.02)
-    assert np.allclose(F[:, i_tau], C_kwh * 1000 / H, rtol=0.02)
-
-
-def test_sensor_model_rounds_to_resolution() -> None:
+def test_sensor_rounds_to_resolution() -> None:
     T = torch.tensor([[4.34, 4.36, 5.049]])
     assert torch.allclose(sensor_model(T, 1), torch.tensor([[4.3, 4.4, 5.0]]))
     assert torch.equal(sensor_model(T, None), T)
 
 
-def test_channels_shape() -> None:
-    x = make_channels(torch.full((2, 240), 5.0), torch.full((2, 240), 4000.0), 1 / 30)
-    assert x.shape == (2, 4, 240)
+def test_inputs_shape_and_energy() -> None:
+    T, U = torch.full((2, 240), 5.0), torch.full((2, 240), 4000.0)
+    assert make_inputs(T, U, 1 / 30).shape == (2, 2, 240)
+    x = make_inputs(T, U, 1 / 30, use_energy=True)
+    assert x.shape == (2, 3, 240)
+    assert torch.isclose(x[0, 2, -1], torch.tensor(4.0 * 240 / 30))  # 4 kW × 8 h = 32 kWh
+
+
+def test_simple_features() -> None:
+    T = np.full((3, 240), 4.3) + np.linspace(0, 2, 240)
+    U = np.full((3, 240), 5000.0)
+    F = simple_features(T, U, 1 / 30)
+    assert F.shape == (3, len(FEATURE_NAMES))
+    assert np.allclose(F[:, FEATURE_NAMES.index("dT_fin")], 2.0, atol=0.06)
+    assert np.allclose(F[:, FEATURE_NAMES.index("fraction_allume")], 1.0)
 
 
 def test_split_is_disjoint_and_complete() -> None:
@@ -105,21 +81,17 @@ def test_split_is_disjoint_and_complete() -> None:
     assert set(batch[s.test]) == {37, 38, 39, 40}
 
 
-def test_loss_is_zero_for_perfect_prediction_and_weights_sum_to_one() -> None:
+def test_loss_and_metrics_for_perfect_prediction() -> None:
     y = _fake_targets()
-    loss_fn = LogSpaceLoss(torch.log(y).std(dim=0), nll_weight=0.0)
-    total, mse = loss_fn(y, torch.zeros_like(y), y)
-    assert float(mse) < 1e-10
-    assert abs(float(family_weights().sum()) - 1) < 1e-6
-
-
-def test_regression_metrics_perfect() -> None:
-    y = _fake_targets().numpy()
-    m = regression_metrics(y, y)
+    assert float(log_mse_loss(y, y, torch.log(y).std(dim=0))) < 1e-10
+    m = metrics(y.numpy(), y.numpy())
     assert np.allclose(m["R2"], 1.0) and np.allclose(m["MAPE_%"], 0.0)
 
 
-def test_pareto_front() -> None:
-    a = np.array([1.0, 2.0, 3.0, 1.5])
-    b = np.array([3.0, 1.0, 0.5, 4.0])
-    assert set(pareto_front(a, b)) == {0, 1, 2}
+def test_error_by_param_bins() -> None:
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame({"p": rng.random(1000)})
+    for fam in ("HLC", "Hb", "CDT"):
+        df[f"err_{fam}"] = 10 + 5 * df["p"]  # l'erreur augmente avec le réglage
+    t = error_by_param(df, "p", n_bins=5)
+    assert len(t) == 5 and t["HLC"].is_monotonic_increasing

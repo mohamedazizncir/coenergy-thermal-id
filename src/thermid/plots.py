@@ -34,13 +34,8 @@ PRETTY = {
     "tau_n": r"$\tau_n$",
     "tau_inf": r"$\tau_\infty$",
     "max_power_wat": "puissance de chauffe (W)",
-    "prbs_min_duration_hours": "durée min. des créneaux (h)",
-    "prbs_probability_on": "probabilité ON",
-    "desc_energy_kwh": "énergie injectée (kWh)",
-    "desc_frac_on": "fraction du temps allumé",
-    "desc_n_switches": "nombre de commutations",
-    "desc_relax_end_hours": "relaxation finale (h)",
-    "desc_u_std_kw": "écart-type de U (kW)",
+    "prbs_min_duration_hours": "durée des créneaux ON/OFF (h)",
+    "prbs_probability_on": "probabilité d'être allumé",
 }
 
 
@@ -203,16 +198,15 @@ def plot_twins(time_h, T_a, T_b, U, label_a: str, label_b: str, path=None):
 # --------------------------------------------------------------------------------------
 
 
-def plot_learning_curves(histories: dict[str, list[dict]], path=None):
-    fig, ax = plt.subplots(figsize=(6.5, 3.6))
-    colors = [BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED]
-    for c, (name, h) in zip(colors, histories.items(), strict=False):
-        ep = [r["epoch"] for r in h]
-        ax.plot(ep, [r["train_mse"] for r in h], color=c, ls="--", lw=1.1)
-        ax.plot(ep, [r["val_mse"] for r in h], color=c, marker="o", ms=4, label=name)
+def plot_learning_curve(history: list[dict], path=None):
+    """Perte d'entraînement et de validation par époque."""
+    fig, ax = plt.subplots(figsize=(6.4, 3.4))
+    ep = [r["epoch"] for r in history]
+    ax.plot(ep, [r["train"] for r in history], color=BLUE, ls="--", lw=1.2, label="train")
+    ax.plot(ep, [r["val"] for r in history], color=BLUE, marker="o", ms=4, label="validation")
     ax.set_xlabel("époque")
-    ax.set_ylabel("perte (log standardisé)")
-    ax.set_title("Courbes d'apprentissage — trait plein : val., pointillé : train")
+    ax.set_ylabel("perte (1 = répondre la moyenne)")
+    ax.set_title("Courbe d'apprentissage")
     ax.legend(fontsize=8.5)
     fig.tight_layout()
     save(fig, path)
@@ -220,6 +214,7 @@ def plot_learning_curves(histories: dict[str, list[dict]], path=None):
 
 
 def plot_pred_vs_true(y_true: np.ndarray, y_pred: np.ndarray, metrics: pd.DataFrame, path=None):
+    """Nuage prédit / vrai pour chaque indicateur (densité ; diagonale = parfait)."""
     fig, axes = plt.subplots(2, 3, figsize=(13, 7.6))
     for k, (ax, name) in enumerate(zip(axes.flat, TARGET_NAMES, strict=True)):
         t, p = y_true[:, k], y_pred[:, k]
@@ -247,169 +242,69 @@ def plot_pred_vs_true(y_true: np.ndarray, y_pred: np.ndarray, metrics: pd.DataFr
     return fig
 
 
-def plot_model_comparison(table: pd.DataFrame, metric: str = "R2", path=None):
-    """Barres groupées : indicateurs en x, un modèle par série (ordre fixe)."""
+def plot_model_comparison(table: pd.DataFrame, metric: str = "MAPE_%", path=None):
+    """Barres groupées : un groupe par indicateur, une barre par modèle."""
     models = list(table.columns)
-    colors = [INK2, "#9c9c9c", YELLOW, ORANGE, BLUE, AQUA, VIOLET, MAGENTA][: len(models)]
-    if len(models) <= 3:
-        colors = ["#9c9c9c", ORANGE, BLUE][-len(models) :]
+    colors = ["#b5b5b5", ORANGE, BLUE][-len(models) :]
     x = np.arange(len(table.index))
     w = 0.8 / len(models)
-    fig, ax = plt.subplots(figsize=(11, 3.8))
-    for i, (mname, c) in enumerate(zip(models, colors, strict=False)):
+    fig, ax = plt.subplots(figsize=(10, 3.6))
+    for i, (name, c) in enumerate(zip(models, colors, strict=False)):
         ax.bar(
-            x + (i - (len(models) - 1) / 2) * w, table[mname], width=w * 0.92, color=c, label=mname
+            x + (i - (len(models) - 1) / 2) * w, table[name], width=w * 0.92, color=c, label=name
         )
     ax.set_xticks(x, [PRETTY.get(i, i) for i in table.index])
-    ax.set_ylabel(metric)
+    label = "erreur moyenne (%)" if metric == "MAPE_%" else metric
+    ax.set_ylabel(label)
     ax.axhline(0, color="#bbbbbb", lw=0.8)
-    ax.legend(ncols=min(len(models), 3), fontsize=8.5, loc="upper right")
-    ax.set_title(f"{metric} sur le jeu de test, par indicateur et par modèle")
+    ax.legend(ncols=len(models), fontsize=8.5, loc="upper left")
+    ax.set_title(
+        f"{label} sur les 200 000 simulations de test — plus bas est meilleur"
+        if metric == "MAPE_%"
+        else f"{label} sur le test"
+    )
     fig.tight_layout()
     save(fig, path)
     return fig
 
 
-def plot_binned_errors(curves: dict[tuple[str, str], pd.DataFrame], params: list[str], path=None):
-    """Grille paramètres (colonnes) × familles (lignes) : MAPE relatif = f(paramètre).
-
-    Chaque courbe est normalisée par la MAPE globale de la famille (1 = moyenne) afin
-    de comparer directement l'effet des paramètres entre familles.
-    """
-    fams = ["HLC", "Hb", "CDT"]
-    fig, axes = plt.subplots(1, len(params), figsize=(3.5 * len(params), 3.3), sharey=True)
+def plot_error_by_param(tables: dict[str, pd.DataFrame], path=None):
+    """Erreur de chaque famille selon chaque réglage de l'essai (IC 95 %)."""
+    fig, axes = plt.subplots(1, len(tables), figsize=(3.7 * len(tables), 3.3), sharey=True)
     axes = np.atleast_1d(axes)
-    for ax, p in zip(axes, params, strict=True):
-        for f in fams:
-            c = curves[(p, f)]
-            ref = np.average(c["mape"], weights=c["n"])
-            ax.plot(c["x"], c["mape"] / ref, color=FAMILY_COLOR[f], marker="o", ms=4, label=f)
+    for ax, (param, t) in zip(axes, tables.items(), strict=True):
+        for fam in ("HLC", "Hb", "CDT"):
+            ax.plot(t["valeur"], t[fam], color=FAMILY_COLOR[fam], marker="o", ms=4, label=fam)
             ax.fill_between(
-                c["x"], c["lo"] / ref, c["hi"] / ref, color=FAMILY_COLOR[f], alpha=0.15, lw=0
+                t["valeur"],
+                t[fam] - t[f"{fam}_ic"],
+                t[fam] + t[f"{fam}_ic"],
+                color=FAMILY_COLOR[fam],
+                alpha=0.15,
+                lw=0,
             )
-        ax.axhline(1, color="#bbbbbb", lw=0.8)
-        ax.set_xlabel(PRETTY.get(p, p))
-    axes[0].set_ylabel("MAPE relative (1 = moyenne)")
+        ax.set_xlabel(PRETTY.get(param, param))
+    axes[0].set_ylabel("erreur moyenne (%)")
     axes[0].legend(fontsize=8.5)
-    fig.suptitle(
-        "Erreur de chaque famille selon les paramètres de sollicitation (IC 95 %)",
-        fontweight="bold",
-    )
+    fig.suptitle("Erreur selon les réglages de l'essai (plus bas est meilleur)", fontweight="bold")
     fig.tight_layout()
     save(fig, path)
     return fig
 
 
-def plot_heatmap(
-    matrix: pd.DataFrame, title: str, cbar_label: str, path=None, fmt: str = "{:.2f}", cmap="Blues"
-):
-    fig, ax = plt.subplots(figsize=(0.95 * matrix.shape[1] + 2.6, 0.48 * matrix.shape[0] + 1.6))
-    im = ax.imshow(matrix.to_numpy(dtype=float), cmap=cmap, aspect="auto")
-    ax.set_xticks(
-        range(matrix.shape[1]), [PRETTY.get(c, c) for c in matrix.columns], rotation=35, ha="right"
-    )
-    ax.set_yticks(range(matrix.shape[0]), [PRETTY.get(c, c) for c in matrix.index])
-    ax.grid(False)
-    vmax = np.nanmax(matrix.to_numpy(dtype=float))
-    for i in range(matrix.shape[0]):
-        for j in range(matrix.shape[1]):
-            v = matrix.iat[i, j]
-            ax.text(
-                j,
-                i,
-                fmt.format(v),
-                ha="center",
-                va="center",
-                fontsize=8.5,
-                color="white" if v > 0.6 * vmax else INK,
-            )
-    fig.colorbar(im, ax=ax, shrink=0.8, label=cbar_label)
+def plot_levers(table: pd.DataFrame, title: str, path=None):
+    """Barres groupées : R² de chaque famille pour chaque variante (durée, capteur…)."""
+    fams = ["HLC", "Hb", "CDT"]
+    x = np.arange(len(table.index))
+    w = 0.8 / len(fams)
+    fig, ax = plt.subplots(figsize=(6.4, 3.4))
+    for i, fam in enumerate(fams):
+        ax.bar(x + (i - 1) * w, table[fam], width=w * 0.92, color=FAMILY_COLOR[fam], label=fam)
+    ax.set_xticks(x, list(table.index))
+    ax.set_ylabel("R² sur le test")
     ax.set_title(title)
-    fig.tight_layout()
-    save(fig, path)
-    return fig
-
-
-def plot_tradeoff(
-    cells: pd.DataFrame, front: np.ndarray, color_by: str, path=None, color_label: str | None = None
-):
-    """Compromis HLC ↔ CDT entre protocoles (cellules) + front de Pareto."""
-    fig, ax = plt.subplots(figsize=(6.6, 4.8))
-    sc = ax.scatter(
-        cells["ape_HLC"],
-        cells["ape_CDT"],
-        c=cells[color_by],
-        cmap="Blues",
-        s=28,
-        edgecolor="white",
-        linewidth=0.6,
-    )
-    f = cells.iloc[front].sort_values("ape_HLC")
-    ax.plot(
-        f["ape_HLC"], f["ape_CDT"], color=ORANGE, lw=1.6, marker="o", ms=5, label="front de Pareto"
-    )
-    fig.colorbar(sc, ax=ax, label=color_label or color_by)
-    ax.set_xlabel("MAPE HLC (%)")
-    ax.set_ylabel("MAPE moyenne des constantes de temps (%)")
-    ax.set_title("Chaque point = un protocole (cellule de paramètres)")
-    ax.legend(fontsize=8.5)
-    fig.tight_layout()
-    save(fig, path)
-    return fig
-
-
-def plot_ablation(df: pd.DataFrame, x: str, path=None, title: str = ""):
-    """Courbe R² par famille en fonction d'un facteur (durée d'essai, résolution…)."""
-    fig, ax = plt.subplots(figsize=(6.4, 3.6))
-    for f in ["HLC", "Hb", "CDT"]:
-        ax.plot(df[x], df[f], color=FAMILY_COLOR[f], marker="o", ms=5, label=f)
-    # étiquettes en bout de courbe, écartées verticalement pour ne pas se chevaucher
-    ends = sorted(((df[f].iloc[-1], f) for f in ["HLC", "Hb", "CDT"]), reverse=True)
-    span = ax.get_ylim()[1] - ax.get_ylim()[0]
-    pos: list[float] = []
-    for v, f in ends:
-        y = v if not pos else min(v, pos[-1] - 0.06 * span)
-        pos.append(y)
-        ax.annotate(
-            f,
-            (df[x].iloc[-1], v),
-            xytext=(df[x].iloc[-1] + 0.015 * (df[x].max() - df[x].min()), y),
-            textcoords="data",
-            color=INK,
-            va="center",
-            fontsize=9,
-            ha="left",
-            xycoords="data",
-            annotation_clip=False,
-        )
-    ax.set_xlim(right=df[x].max() + 0.08 * (df[x].max() - df[x].min()))
-    ax.set_xlabel(x)
-    ax.set_ylabel("R² moyen de la famille (test)")
-    ax.set_title(title)
-    ax.legend(fontsize=8.5, loc="upper left")
-    fig.tight_layout()
-    save(fig, path)
-    return fig
-
-
-def plot_calibration(y_true, y_pred, sigma_log, path=None):
-    """Erreur réelle |log ŷ − log y| vs incertitude prédite σ (par déciles de σ)."""
-    fig, ax = plt.subplots(figsize=(6.4, 4))
-    for k, name in enumerate(TARGET_NAMES):
-        s = sigma_log[:, k]
-        r = np.abs(np.log(y_pred[:, k]) - np.log(y_true[:, k]))
-        q = np.quantile(s, np.linspace(0, 1, 11))
-        b = np.clip(np.searchsorted(q, s, side="right") - 1, 0, 9)
-        xs = [s[b == i].mean() * 100 for i in range(10)]
-        ys = [np.sqrt((r[b == i] ** 2).mean()) * 100 for i in range(10)]
-        ls = "-" if name in ("HLC", "HLC_ext", "tau_n") else "--"
-        ax.plot(xs, ys, color=_color(name), marker="o", ms=3.5, ls=ls, label=PRETTY[name])
-    lim = ax.get_xlim()[1]
-    ax.plot([0, lim], [0, lim], color=INK, lw=0.8, ls=":")
-    ax.set_xlabel("incertitude prédite σ (%)")
-    ax.set_ylabel("erreur observée RMS (%)")
-    ax.set_title("Calibration de l'incertitude (par décile de σ)")
-    ax.legend(fontsize=8, ncols=2)
+    ax.legend(fontsize=8.5, ncols=3, loc="upper left")
+    ax.set_ylim(0, max(0.1, float(table[fams].to_numpy().max()) * 1.25))
     fig.tight_layout()
     save(fig, path)
     return fig

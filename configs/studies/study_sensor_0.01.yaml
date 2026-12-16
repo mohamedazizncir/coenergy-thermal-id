@@ -1,0 +1,7 @@
+# Étude : capteur 10 fois plus précis (0,01 °C)
+name: study_sensor_0.01
+train_fraction: 0.25   # 400 000 simulations, pour aller vite
+epochs: 8
+temp_decimals: 2
+seq_hours: null
+use_energy: false
