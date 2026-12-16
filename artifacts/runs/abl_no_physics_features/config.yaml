@@ -1,0 +1,31 @@
+name: abl_no_physics_features
+seed: 0
+train_fraction: 0.25
+val_batches:
+- 33
+- 34
+- 35
+- 36
+test_batches:
+- 37
+- 38
+- 39
+- 40
+temp_decimals: 1
+seq_hours: null
+epochs: 8
+batch_size: 512
+lr: 0.002
+weight_decay: 0.0001
+nll_weight: 0.1
+patience: 3
+amp: true
+model:
+  channels: 64
+  n_blocks: 6
+  kernel_size: 3
+  use_gru: true
+  gru_hidden: 64
+  hidden: 256
+  dropout: 0.1
+  use_physics_features: false
