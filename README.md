@@ -7,6 +7,7 @@
 - [Méthodologie & Traitement des données](#méthodologie--traitement-des-données)
 - [Modèle & Contrainte physique](#modèle--contrainte-physique)
 - [Résultats](#résultats)
+  - [Version 1 contre version finale](#version-1-complexe-contre-version-finale-simple)
 - [Pourquoi HLC_mit n'est pas identifiable](#pourquoi-hlc_mit-nest-pas-identifiable)
 - [Quel essai choisir ?](#quel-essai-choisir-)
 - [Recommandations](#recommandations)
@@ -45,7 +46,7 @@ Plutôt que de partir d'une page blanche, j'ai d'abord regardé ce qui existait,
 
 **3. Vérifier que c'est applicable.** Premier constat important : **mes données ne sont pas les leurs.** Ils ont 480 pas à 1 min, une température de départ de 24,6 °C et un chauffage de 0 ou 7 kW. J'ai 240 pas à 2 min, 4,3 °C au départ, de 4 à 8 kW, et un bâtiment lourd dont les constantes de temps sont 3 fois plus longues. Leurs résultats ne sont donc **ni comparables ni réutilisables** : j'ai refait toute l'exploration des données de zéro.
 
-**4. Construire, mesurer, simplifier.** Ma première version cumulait les idées : CNN + GRU, 17 indices physiques en entrée, une incertitude prédite. Des essais « en retirant un élément à la fois » ont montré que le GRU et les 17 indices apportaient **moins de 0,01 de R²**. J'ai donc gardé la version la plus simple : un CNN qui lit $T$ et $U$, avec une tête physique. Elle est aussi bonne et beaucoup plus facile à expliquer.
+**4. Construire, mesurer, simplifier.** Ma première version (V1) cumulait les idées : CNN + GRU, 4 courbes d'entrée (dont l'énergie cumulée), 17 indices physiques et une incertitude prédite. En retirant un élément à la fois, j'ai vu que le GRU et les 17 indices apportaient chacun **moins de 0,01 de R²**. J'ai donc écrit une version simple (V2) : un CNN qui lit seulement $T$ et $U$, avec la tête physique. Elle a 2 fois moins de paramètres et elle est beaucoup plus facile à expliquer, au prix d'un peu de précision. La comparaison chiffrée est dans [Version 1 contre version finale](#version-1-complexe-contre-version-finale-simple). Le code de la V1 reste consultable dans l'historique du dépôt (commit `bc06afc`).
 
 **Usage de l'IA.** J'ai travaillé avec un assistant IA (Claude Code). Il m'a servi à lire et résumer les dépôts, écrire et tester le code, et lancer les analyses. Les décisions sont les miennes : quelles sources suivre, le critère « simple et explicable avant tout », abandonner la version complexe, et vérifier chaque résultat avant de l'écrire. Les entraînements ont tourné sur un GPU Kaggle.
 
@@ -176,6 +177,32 @@ Ce qu'il faut retenir :
 - **Les R² restent modérés** (0,3 à 0,5). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
 - **$HLC_{mit}$ n'est pas mieux prédit que par la médiane**, par aucun modèle. La section suivante explique pourquoi.
 
+### Version 1 (complexe) contre version finale (simple)
+
+Même entraînement (400 000 simulations, 8 époques), même test (200 000 simulations). Chaque colonne de la V1 retire un seul élément :
+
+| R² sur le test | V1 complète | V1 sans GRU | V1 sans les 17 indices | V2 + énergie | **V2 (finale)** |
+|---|---:|---:|---:|---:|---:|
+| HLC | **0.345** | 0.337 | 0.346 | 0.330 | 0.297 |
+| HLC<sub>ext</sub> | **0.599** | 0.586 | **0.599** | 0.578 | 0.545 |
+| τ<sub>b</sub> | **0.411** | 0.408 | 0.409 | 0.403 | 0.397 |
+| τ<sub>n</sub> | **0.396** | 0.393 | 0.391 | 0.382 | 0.372 |
+| Erreur HLC (%) | **13.2** | 13.2 | 13.2 | 13.4 | 13.5 |
+
+| Complexité | V1 | V2 |
+|---|---|---|
+| Entrées | 4 courbes + 17 indices calculés | 2 courbes ($T$, $U$) |
+| Paramètres | 414 000 | 192 000 |
+| Code (`src/`) | ≈ 1 950 lignes | ≈ 1 300 lignes |
+
+Ce qu'on en tire :
+
+- **Le GRU et les 17 indices sont inutiles** : les retirer change le R² de moins de 0,01.
+- **La V1 reste meilleure d'environ 0,05 de R² sur le HLC**, surtout grâce à l'**énergie cumulée** $\int U\,dt$ donnée en entrée. L'ajouter à la V2 récupère les deux tiers de l'écart (0,30 → 0,33). Le reste vient des autres choix de la V1 (canal $\Delta T / E$, réseau plus large), que je n'ai pas mesurés séparément.
+- **Mon choix** : la V2. Elle est plus petite, se comprend en une phrase (« un CNN lit les deux courbes de l'énoncé ») et chaque élément y a une raison d'être. Ajouter l'énergie cumulée est la première amélioration à faire (voir [Limites](#limites)).
+
+Sur les 1,6 M simulations, la V1 atteignait un R² de 0,43 sur le HLC et de 0,72 sur $HLC_{ext}$ (10 époques).
+
 ## Pourquoi HLC_mit n'est pas identifiable
 
 Un logement perd sa chaleur par deux chemins : **vers l'extérieur** ($HLC_{ext}$) et **vers le logement voisin** ($HLC_{mit}$). La mesure ne montre que le total.
@@ -226,7 +253,7 @@ Chaque heure d'essai en plus aide. En 2 h, on n'obtient presque rien sur le HLC 
 
 Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 0,39, et celui des τ de 0,39 à 0,46. C'est un gain du même ordre que de passer de 4 h à 8 h d'essai.
 
-*Et l'énergie injectée ?* Donner aussi au CNN l'énergie cumulée $\int U\,dt$ n'apporte presque rien (R² du HLC : 0,30 → 0,33). Le CNN la retrouve déjà seul à partir de $U(t)$, on garde donc les deux courbes de l'énoncé.
+*Et l'énergie injectée ?* Donner aussi au CNN l'énergie cumulée $\int U\,dt$ fait passer le R² du HLC de 0,30 à 0,33. C'est l'ajout le plus utile parmi ceux testés : il explique l'essentiel de l'écart avec la V1.
 
 ## Recommandations
 
@@ -240,6 +267,7 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 - **Simulations uniquement**, avec une seule météo et un seul type de bâtiment : la transposition à un bâtiment réel reste à valider.
 - **Un seul entraînement par configuration** : les petits écarts entre études (moins de 0,02 de R²) ne sont pas significatifs.
 - **Les études utilisent 400 000 simulations** (pour tenir dans le temps de calcul) : elles comparent des configurations entre elles. Leurs chiffres absolus ne sont pas ceux du modèle final.
+- **Le modèle final n'utilise que $T$ et $U$** : ajouter l'énergie cumulée en entrée gagnerait environ 0,03 de R² sur le HLC (voir la comparaison V1 / V2). C'est la première amélioration à faire.
 - **La précision reste limitée** (R² 0,3 à 0,5) : une partie de l'erreur vient de l'essai (bâtiments indiscernables), pas du modèle.
 
 ## Structure du projet
