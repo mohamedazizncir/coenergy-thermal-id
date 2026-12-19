@@ -25,10 +25,12 @@ class MedianBaseline:
     """Répond toujours la médiane du train : le score à battre."""
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> MedianBaseline:
+        """Mémorise la médiane de chaque indicateur sur le train."""
         self.median_ = np.median(y, axis=0)
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
+        """Répond la médiane pour chaque simulation."""
         return np.tile(self.median_, (X.shape[0], 1))
 
 
@@ -37,6 +39,7 @@ class BoostingBaseline:
     indicateur, cible en log (erreur relative)."""
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> BoostingBaseline:
+        """Entraîne un modèle par indicateur, sur le logarithme de la cible."""
         self.models_ = [
             HistGradientBoostingRegressor(max_iter=400, learning_rate=0.08, random_state=0).fit(
                 X, np.log(y[:, k])
@@ -46,6 +49,7 @@ class BoostingBaseline:
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
+        """Prédit les six indicateurs (retour à l'échelle physique)."""
         return np.exp(np.column_stack([m.predict(X) for m in self.models_]))
 
 
@@ -89,6 +93,7 @@ class PhysicsHead(nn.Module):
         )
 
     def set_stats(self, y_train: torch.Tensor) -> None:
+        """Centre et réduit les paramètres libres à partir des cibles du train."""
         p = self.targets_to_params(y_train.float())
         self.loc.copy_(p.mean(dim=0))
         self.scale.copy_(p.std(dim=0).clamp_min(1e-3))
@@ -168,4 +173,5 @@ def log_mse_loss(y_pred: torch.Tensor, y_true: torch.Tensor, log_std: torch.Tens
 
 
 def count_parameters(model: nn.Module) -> int:
+    """Nombre de paramètres entraînables."""
     return sum(p.numel() for p in model.parameters() if p.requires_grad)

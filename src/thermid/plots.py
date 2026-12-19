@@ -65,6 +65,7 @@ def setup_style() -> None:
 
 
 def save(fig: plt.Figure, path: str | Path | None) -> None:
+    """Enregistre la figure si un chemin est donné (sinon elle reste affichée)."""
     if path is not None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path)
@@ -79,7 +80,13 @@ def _color(name: str) -> str:
 # --------------------------------------------------------------------------------------
 
 
-def plot_examples(time_h: np.ndarray, T: np.ndarray, U: np.ndarray, titles: list[str], path=None):
+def plot_examples(
+    time_h: np.ndarray,
+    T: np.ndarray,
+    U: np.ndarray,
+    titles: list[str],
+    path: Path | str | None = None,
+) -> plt.Figure:
     """Quelques simulations : U(t) (aire) et Tint(t) brute + arrondie 0,1 °C."""
     n = len(titles)
     fig, axes = plt.subplots(2, n, figsize=(3.6 * n, 4.6), sharex=True, sharey="row")
@@ -107,7 +114,8 @@ def plot_examples(time_h: np.ndarray, T: np.ndarray, U: np.ndarray, titles: list
     return fig
 
 
-def plot_target_distributions(y: np.ndarray, path=None):
+def plot_target_distributions(y: np.ndarray, path: Path | str | None = None) -> plt.Figure:
+    """Histogrammes des six indicateurs, colorés par famille."""
     fig, axes = plt.subplots(1, 6, figsize=(16, 2.8))
     for k, (ax, name) in enumerate(zip(axes, TARGET_NAMES, strict=True)):
         ax.hist(y[:, k], bins=60, color=_color(name), alpha=0.85, edgecolor="white", linewidth=0.3)
@@ -121,7 +129,15 @@ def plot_target_distributions(y: np.ndarray, path=None):
     return fig
 
 
-def plot_twins(time_h, T_a, T_b, U, label_a: str, label_b: str, path=None):
+def plot_twins(
+    time_h: np.ndarray,
+    T_a: np.ndarray,
+    T_b: np.ndarray,
+    U: np.ndarray,
+    label_a: str,
+    label_b: str,
+    path: Path | str | None = None,
+) -> plt.Figure:
     """Deux bâtiments très différents, même sollicitation, réponses quasi identiques."""
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.4), gridspec_kw={"width_ratios": [2.2, 1]})
     ax = axes[0]
@@ -152,7 +168,7 @@ def plot_twins(time_h, T_a, T_b, U, label_a: str, label_b: str, path=None):
 # --------------------------------------------------------------------------------------
 
 
-def plot_learning_curve(history: list[dict], path=None):
+def plot_learning_curve(history: list[dict], path: Path | str | None = None) -> plt.Figure:
     """Perte d'entraînement et de validation par époque."""
     fig, ax = plt.subplots(figsize=(6.4, 3.4))
     ep = [r["epoch"] for r in history]
@@ -167,7 +183,9 @@ def plot_learning_curve(history: list[dict], path=None):
     return fig
 
 
-def plot_pred_vs_true(y_true: np.ndarray, y_pred: np.ndarray, metrics: pd.DataFrame, path=None):
+def plot_pred_vs_true(
+    y_true: np.ndarray, y_pred: np.ndarray, metrics: pd.DataFrame, path: Path | str | None = None
+) -> plt.Figure:
     """Nuage prédit / vrai pour chaque indicateur (densité ; diagonale = parfait)."""
     fig, axes = plt.subplots(2, 3, figsize=(13, 7.6))
     for k, (ax, name) in enumerate(zip(axes.flat, TARGET_NAMES, strict=True)):
@@ -196,7 +214,9 @@ def plot_pred_vs_true(y_true: np.ndarray, y_pred: np.ndarray, metrics: pd.DataFr
     return fig
 
 
-def plot_model_comparison(table: pd.DataFrame, metric: str = "MAPE_%", path=None):
+def plot_model_comparison(
+    table: pd.DataFrame, metric: str = "MAPE_%", path: Path | str | None = None
+) -> plt.Figure:
     """Barres groupées : un groupe par indicateur, une barre par modèle."""
     models = list(table.columns)
     colors = ["#b5b5b5", ORANGE, BLUE][-len(models) :]
@@ -222,7 +242,9 @@ def plot_model_comparison(table: pd.DataFrame, metric: str = "MAPE_%", path=None
     return fig
 
 
-def plot_error_by_param(tables: dict[str, pd.DataFrame], path=None):
+def plot_error_by_param(
+    tables: dict[str, pd.DataFrame], path: Path | str | None = None
+) -> plt.Figure:
     """Erreur de chaque famille selon chaque réglage de l'essai (IC 95 %)."""
     fig, axes = plt.subplots(1, len(tables), figsize=(3.7 * len(tables), 3.3), sharey=True)
     axes = np.atleast_1d(axes)
@@ -246,7 +268,7 @@ def plot_error_by_param(tables: dict[str, pd.DataFrame], path=None):
     return fig
 
 
-def plot_levers(table: pd.DataFrame, title: str, path=None):
+def plot_levers(table: pd.DataFrame, title: str, path: Path | str | None = None) -> plt.Figure:
     """Barres groupées : R² de chaque famille pour chaque variante (durée, capteur…)."""
     fams = ["HLC", "Hb", "CDT"]
     x = np.arange(len(table.index))

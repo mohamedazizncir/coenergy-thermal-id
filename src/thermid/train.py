@@ -46,6 +46,7 @@ class TrainConfig:
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> TrainConfig:
+        """Lit une configuration YAML (les champs absents gardent leur valeur par défaut)."""
         raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
         for key in ("val_batches", "test_batches"):
             if key in raw:
@@ -53,12 +54,14 @@ class TrainConfig:
         return cls(**raw)
 
     def to_dict(self) -> dict:
+        """Configuration sérialisable (listes au lieu de tuples)."""
         d = asdict(self)
         d["val_batches"], d["test_batches"] = list(self.val_batches), list(self.test_batches)
         return d
 
 
 def get_device() -> torch.device:
+    """GPU si disponible, sinon CPU."""
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
@@ -76,12 +79,14 @@ class Batcher:
         return self.y.shape[0]
 
     def get(self, idx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Lot d'entrées (capteur simulé appliqué) et de cibles, sur le device."""
         T = sensor_model(self.T[idx].to(self.device), self.cfg.temp_decimals)
         x = make_inputs(T, self.U[idx].to(self.device), self.dt, self.cfg.use_energy)
         return x, self.y[idx].to(self.device)
 
 
 def build_model(cfg: TrainConfig) -> ThermalCNN:
+    """Construit le CNN décrit par la configuration."""
     return ThermalCNN(
         in_channels=3 if cfg.use_energy else 2,
         channels=cfg.channels,

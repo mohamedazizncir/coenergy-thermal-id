@@ -68,10 +68,12 @@ class ThermalDataset:
 
     @property
     def seq_len(self) -> int:
+        """Nombre de pas de temps par simulation."""
         return int(self.T.shape[1])
 
     @property
     def time_hours(self) -> np.ndarray:
+        """Axe des temps en heures."""
         return np.arange(self.seq_len) * self.dt_hours
 
     def subset(self, idx: np.ndarray) -> ThermalDataset:
