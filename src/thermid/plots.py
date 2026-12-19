@@ -121,52 +121,6 @@ def plot_target_distributions(y: np.ndarray, path=None):
     return fig
 
 
-def plot_correlation(matrix: pd.DataFrame, title: str, path=None, annotate: bool = True):
-    """Matrice de corrélation (divergente bleu ↔ rouge, milieu neutre)."""
-    fig, ax = plt.subplots(figsize=(0.62 * matrix.shape[1] + 2.4, 0.5 * matrix.shape[0] + 1.4))
-    im = ax.imshow(matrix.to_numpy(), cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
-    ax.set_xticks(
-        range(matrix.shape[1]), [PRETTY.get(c, c) for c in matrix.columns], rotation=45, ha="right"
-    )
-    ax.set_yticks(range(matrix.shape[0]), [PRETTY.get(c, c) for c in matrix.index])
-    ax.grid(False)
-    if annotate:
-        for i in range(matrix.shape[0]):
-            for j in range(matrix.shape[1]):
-                v = matrix.iat[i, j]
-                ax.text(
-                    j,
-                    i,
-                    f"{v:.2f}",
-                    ha="center",
-                    va="center",
-                    fontsize=8,
-                    color="white" if abs(v) > 0.6 else INK,
-                )
-    fig.colorbar(im, ax=ax, shrink=0.8, label="corrélation")
-    ax.set_title(title)
-    fig.tight_layout()
-    save(fig, path)
-    return fig
-
-
-def plot_hist_grid(
-    df: pd.DataFrame, cols: list[str], color: str = ORANGE, path=None, ncols: int = 4
-):
-    nrows = int(np.ceil(len(cols) / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(3.4 * ncols, 2.4 * nrows), squeeze=False)
-    for ax, c in zip(axes.flat, cols, strict=False):
-        ax.hist(df[c], bins=50, color=color, alpha=0.85, edgecolor="white", linewidth=0.3)
-        ax.set_title(c, fontsize=9.5)
-        ax.set_yticks([])
-        ax.grid(False)
-    for ax in list(axes.flat)[len(cols) :]:
-        ax.axis("off")
-    fig.tight_layout()
-    save(fig, path)
-    return fig
-
-
 def plot_twins(time_h, T_a, T_b, U, label_a: str, label_b: str, path=None):
     """Deux bâtiments très différents, même sollicitation, réponses quasi identiques."""
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.4), gridspec_kw={"width_ratios": [2.2, 1]})

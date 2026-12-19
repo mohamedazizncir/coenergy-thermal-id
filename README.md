@@ -117,7 +117,6 @@ Trois métriques, chacune répond à une question :
 
 **Erreur moyenne (%)** — plus bas est meilleur, le meilleur en gras :
 
-<!-- RESULTS_MAPE -->
 | Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 17.2 % | 29.6 % | 22.3 % | 19.2 % | 17.3 % | 19.6 % |
@@ -126,7 +125,6 @@ Trois métriques, chacune répond à une question :
 
 **MAE** (W/K pour HLC, heures pour τ) :
 
-<!-- RESULTS_MAE -->
 | Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 35.2 | 28.6 | 22.3 | 27.6 | 7.4 | 25.4 |
@@ -135,7 +133,6 @@ Trois métriques, chacune répond à une question :
 
 **R²** — plus haut est meilleur :
 
-<!-- RESULTS_R2 -->
 | Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 0.00 | 0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
@@ -182,7 +179,6 @@ Les 200 000 essais de test sont rangés en 5 groupes égaux selon chaque réglag
 
 ![Réglages de l'essai](docs/figures/results_settings.png)
 
-<!-- RESULTS_SETTINGS -->
 | Réglage | Effet sur l'erreur | Indicateurs concernés |
 |---|---|---|
 | **Probabilité d'être allumé** | le levier principal : de 0,46 à 0,94, l'erreur sur $HLC_{ext}$ passe de 22 % à 13 %, celle sur les τ de 18 % à 14 % | HLC, $HLC_{ext}$, CDT |
@@ -198,14 +194,12 @@ Explication simple : un chauffage **souvent allumé, par longs créneaux**, fait
 
 ![Durée de l'essai](docs/figures/results_duration.png)
 
-<!-- RESULTS_DURATION -->
 Chaque heure d'essai en plus aide. En 2 h, on n'obtient presque rien sur le HLC (R² 0,08). À 8 h, on atteint 0,30. Les τ sont plus faciles à obtenir tôt (R² 0,20 dès 2 h), car la forme de la montée en température dépend directement de l'inertie.
 
 ### 3. Quel capteur ?
 
 ![Résolution du capteur](docs/figures/results_sensor.png)
 
-<!-- RESULTS_SENSOR -->
 Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 0,39, et celui des τ de 0,39 à 0,46. C'est un gain du même ordre que de passer de 4 h à 8 h d'essai.
 
 *Et l'énergie injectée ?* Donner aussi au CNN l'énergie cumulée $\int U\,dt$ n'apporte presque rien (R² du HLC : 0,30 → 0,33). Le CNN la retrouve déjà seul à partir de $U(t)$, on garde donc les deux courbes de l'énoncé.
@@ -243,8 +237,7 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 │   └── studies/                # Études : capteur, durée de l'essai, entrée énergie
 ├── notebooks/
 │   ├── report.ipynb            # Rapport exécutable
-│   ├── kaggle_train.ipynb      # Exécution complète sur GPU Kaggle
-│   └── kaggle_final.ipynb      # Ré-entraînement du modèle final seul
+│   └── kaggle_train.ipynb      # Exécution sur GPU Kaggle
 ├── tests/                      # Tests unitaires
 ├── docs/figures/               # Figures
 ├── artifacts/                  # Résultats (métriques, historiques, poids du modèle)
