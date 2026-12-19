@@ -146,7 +146,7 @@ Trois métriques, chacune répond à une question :
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 17.2 % | 29.6 % | 22.3 % | 19.2 % | 17.3 % | 19.6 % |
 | Gradient boosting | 16.5 % | 27.0 % | 21.5 % | 17.0 % | 16.5 % | 17.3 % |
-| CNN | **13.6 %** | **17.0 %** | **21.4 %** | **15.7 %** | **13.9 %** | **16.0 %** |
+| CNN | **12.4 %** | **13.6 %** | **21.1 %** | **14.1 %** | **13.0 %** | **14.4 %** |
 
 **MAE** (W/K pour HLC, heures pour τ) :
 
@@ -154,7 +154,7 @@ Trois métriques, chacune répond à une question :
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 35.2 | 28.6 | 22.3 | 27.6 | 7.4 | 25.4 |
 | Gradient boosting | 34.3 | 27.4 | 21.8 | 24.4 | 7.0 | 22.4 |
-| CNN | **29.4** | **18.3** | **21.5** | **21.9** | **5.9** | **20.1** |
+| CNN | **26.6** | **14.5** | **21.1** | **20.0** | **5.4** | **18.5** |
 
 **R²** — plus haut est meilleur :
 
@@ -162,7 +162,15 @@ Trois métriques, chacune répond à une question :
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 0.00 | 0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
 | Gradient boosting | 0.04 | 0.05 | 0.03 | 0.20 | 0.10 | 0.21 |
-| CNN | **0.27** | **0.50** | **0.06** | **0.38** | **0.35** | **0.38** |
+| CNN | **0.40** | **0.68** | **0.09** | **0.46** | **0.45** | **0.46** |
+
+**Par famille** (moyenne des indicateurs de la famille) :
+
+| Famille | Erreur (%) | R² |
+|---|---:|---:|
+| HLC | 12.4 % | 0.40 |
+| Hb | 17.4 % | 0.39 |
+| CDT | 13.8 % | 0.46 |
 
 **Contraintes physiques** : 0 % de violation sur le test ($HLC = HLC_{ext} + HLC_{mit}$, valeurs positives, $\tau_n < \tau_\infty < \tau_b$), par construction.
 
@@ -170,11 +178,15 @@ Trois métriques, chacune répond à une question :
 
 ![Prédit contre vrai](docs/figures/results_pred_vs_true.png)
 
+![Courbe d'apprentissage](docs/figures/results_learning_curve.png)
+
 Ce qu'il faut retenir :
 
-- **Le CNN est le meilleur sur les 6 indicateurs.** Le plus grand gain est sur $HLC_{ext}$ : l'erreur passe de 30 % (médiane) à 17 %.
+- **Le CNN est le meilleur sur les 6 indicateurs.** Le plus grand gain est sur $HLC_{ext}$ : l'erreur passe de 30 % (médiane) à 14 %, et le R² atteint 0,68.
 - **Le gradient boosting fait à peine mieux que la médiane.** 8 indices résumés ne suffisent pas : l'information utile est dans la **forme** de la courbe, que le CNN lit en entier.
-- **Les R² restent modérés** (0,3 à 0,5). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
+- **Les R² restent modérés** (0,4 à 0,7, hors $HLC_{mit}$). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
+- **Les prédictions sont resserrées vers le centre** : les bâtiments extrêmes (très isolés ou très déperditifs) sont ramenés vers la moyenne. C'est le comportement attendu quand l'information manque : le modèle répond une valeur prudente.
+- **Pas de sur-apprentissage** : à la fin, l'erreur de validation rejoint celle d'entraînement. La bosse des époques 3 à 5 correspond au moment où le *learning rate* est le plus élevé ; elle disparaît quand il redescend. Un premier entraînement, avec arrêt anticipé, s'était arrêté sur cette bosse (R² du HLC 0,27) : je l'ai relancé sans arrêt anticipé.
 - **$HLC_{mit}$ n'est pas mieux prédit que par la médiane**, par aucun modèle. La section suivante explique pourquoi.
 
 ### Version 1 (complexe) contre version finale (simple)
@@ -198,10 +210,17 @@ Même entraînement (400 000 simulations, 8 époques), même test (200 000 simul
 Ce qu'on en tire :
 
 - **Le GRU et les 17 indices sont inutiles** : les retirer change le R² de moins de 0,01.
-- **La V1 reste meilleure d'environ 0,05 de R² sur le HLC**, surtout grâce à l'**énergie cumulée** $\int U\,dt$ donnée en entrée. L'ajouter à la V2 récupère les deux tiers de l'écart (0,30 → 0,33). Le reste vient des autres choix de la V1 (canal $\Delta T / E$, réseau plus large), que je n'ai pas mesurés séparément.
+- **La V1 reste meilleure d'environ 0,05 de R² sur le HLC à 400 000 simulations**, surtout grâce à l'**énergie cumulée** $\int U\,dt$ donnée en entrée. L'ajouter à la V2 récupère les deux tiers de l'écart (0,30 → 0,33). Le reste vient des autres choix de la V1 (canal $\Delta T / E$, réseau plus large), que je n'ai pas mesurés séparément.
 - **Mon choix** : la V2. Elle est plus petite, se comprend en une phrase (« un CNN lit les deux courbes de l'énoncé ») et chaque élément y a une raison d'être. Ajouter l'énergie cumulée est la première amélioration à faire (voir [Limites](#limites)).
 
-Sur les 1,6 M simulations, la V1 atteignait un R² de 0,43 sur le HLC et de 0,72 sur $HLC_{ext}$ (10 époques).
+**Sur les 1,6 M simulations**, l'écart se réduit encore :
+
+| R² sur le test | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
+|---|---:|---:|---:|---:|---:|---:|
+| V1 (10 époques) | 0.43 | 0.72 | 0.09 | 0.47 | 0.46 | 0.47 |
+| **V2 (12 époques)** | 0.40 | 0.68 | 0.09 | 0.46 | 0.45 | 0.46 |
+
+Avec 2 fois moins de paramètres, la V2 est à 0,03 de la V1 sur le HLC et à 0,01 sur les τ.
 
 ## Pourquoi HLC_mit n'est pas identifiable
 
@@ -232,14 +251,14 @@ Les 200 000 essais de test sont rangés en 5 groupes égaux selon chaque réglag
 
 | Réglage | Effet sur l'erreur | Indicateurs concernés |
 |---|---|---|
-| **Probabilité d'être allumé** | le levier principal : de 0,46 à 0,94, l'erreur sur $HLC_{ext}$ passe de 22 % à 13 %, celle sur les τ de 18 % à 14 % | HLC, $HLC_{ext}$, CDT |
-| **Durée des créneaux** | 2ᵉ levier : de 0,2 h à 1,8 h, l'erreur sur $HLC_{ext}$ passe de 21 % à 14 % | HLC, $HLC_{ext}$, CDT |
-| **Puissance** | presque sans effet (moins d'un point) ; les τ sont un peu meilleurs à faible puissance | — |
-| *(tous)* | l'erreur sur $HLC_{mit}$ reste entre 21 % et 22 % quel que soit le réglage | $HLC_{mit}$ |
+| **Probabilité d'être allumé** | le levier principal : de 0,46 à 0,94, l'erreur sur $HLC_{ext}$ passe de 17 % à 12 %, celle sur $\tau_b$ de 16 % à 13 %. Le gain s'arrête vers 0,7 | HLC, $HLC_{ext}$, CDT |
+| **Durée des créneaux** | 2ᵉ levier : les créneaux très courts (moins de 0,4 h) dégradent l'erreur sur $HLC_{ext}$ (17 % contre 13 %) et sur $\tau_n$ (14 % contre 13 %). Au-delà de 0,4 h, presque plus d'effet | HLC, $HLC_{ext}$, $\tau_n$ |
+| **Puissance** | sans effet sur le HLC et les τ (moins de 0,1 point) ; $HLC_{ext}$ est un peu meilleur à faible puissance (13 % contre 14 %) | $HLC_{ext}$, faiblement |
+| *(tous)* | l'erreur sur $HLC_{mit}$ reste à 21 % quel que soit le réglage | $HLC_{mit}$ |
 
-Explication simple : un chauffage **souvent allumé, par longs créneaux**, fait monter la température plus haut et plus régulièrement. Le signal dépasse alors nettement la précision du capteur (0,1 °C), et la réponse du bâtiment devient lisible.
+Explication simple : un chauffage **souvent allumé, sans commutations trop rapides**, fait monter la température plus haut et plus régulièrement. Le signal dépasse alors nettement la précision du capteur (0,1 °C), et la réponse du bâtiment devient lisible.
 
-**Compromis HLC ↔ τ** : il n'y en a pas de marqué. Les mêmes réglages aident les trois familles. Seule la puissance tire un peu dans des sens différents, avec un effet faible.
+**Compromis HLC ↔ τ** : il n'y en a pas de marqué. Les mêmes réglages aident les trois familles : la probabilité d'être allumé est meilleure vers 0,7 pour le HLC comme pour les τ, et les créneaux longs aident les deux. La puissance n'a d'effet que sur $HLC_{ext}$, et cet effet est faible.
 
 ### 2. Quelle durée d'essai ?
 
@@ -257,7 +276,7 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 
 ## Recommandations
 
-1. **Chauffer souvent et longtemps** : probabilité d'être allumé ≥ 0,7 et créneaux d'au moins 1,5 h. La puissance peut rester basse (4 à 5 kW) sans perte de précision.
+1. **Chauffer souvent, sans commuter trop vite** : probabilité d'être allumé ≥ 0,7 et créneaux d'au moins 0,5 h. La puissance peut rester basse (4 à 5 kW) : aucune perte de précision, et même un léger gain sur $HLC_{ext}$.
 2. **Garder l'essai de 8 h**, et ne jamais descendre sous 4 h : en dessous, le HLC n'est plus mesurable.
 3. **Si possible, un capteur à 0,01 °C** : c'est le gain le plus simple à obtenir sur les trois familles.
 4. **Pour $HLC_{mit}$, changer l'essai, pas le modèle** : mesurer la température du logement voisin, ou le chauffer aussi, pour séparer les deux chemins de chaleur.
@@ -268,7 +287,7 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 - **Un seul entraînement par configuration** : les petits écarts entre études (moins de 0,02 de R²) ne sont pas significatifs.
 - **Les études utilisent 400 000 simulations** (pour tenir dans le temps de calcul) : elles comparent des configurations entre elles. Leurs chiffres absolus ne sont pas ceux du modèle final.
 - **Le modèle final n'utilise que $T$ et $U$** : ajouter l'énergie cumulée en entrée gagnerait environ 0,03 de R² sur le HLC (voir la comparaison V1 / V2). C'est la première amélioration à faire.
-- **La précision reste limitée** (R² 0,3 à 0,5) : une partie de l'erreur vient de l'essai (bâtiments indiscernables), pas du modèle.
+- **La précision reste limitée** (R² 0,4 à 0,7, hors $HLC_{mit}$) : une partie de l'erreur vient de l'essai (bâtiments indiscernables), pas du modèle.
 
 ## Structure du projet
 
