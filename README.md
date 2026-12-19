@@ -1,6 +1,7 @@
 # coEnergy Assessment — compte rendu
 
 - [Le problème](#le-problème)
+- [Comment j'ai travaillé](#comment-jai-travaillé)
 - [La démarche](#la-démarche)
 - [Ce que montrent les données](#ce-que-montrent-les-données)
 - [Méthodologie & Traitement des données](#méthodologie--traitement-des-données)
@@ -24,6 +25,29 @@ On chauffe un logement pendant **8 h** et on mesure deux courbes, toutes les 2 m
 | **CDT** | $\tau_b$, $\tau_n$, $\tau_\infty$ (h) | son inertie : en combien de temps il se refroidit |
 
 Puis déterminer **quels réglages de l'essai** permettent de bien mesurer chaque indicateur.
+
+## Comment j'ai travaillé
+
+Plutôt que de partir d'une page blanche, j'ai d'abord regardé ce qui existait, puis je suis parti du meilleur de chaque travail pour l'adapter à mes données et le simplifier.
+
+**1. Chercher.** J'ai lu l'énoncé et l'article de coEnergy, puis cherché sur GitHub (« Assessment coEnergy », « coenergy ») des travaux sur le même sujet. J'en ai retenu 7, dont j'ai lu le README, les résultats et, pour plusieurs, le code.
+
+**2. Extraire le positif et le négatif de chacun.**
+
+| Dépôt | Ce que j'ai gardé | Ce que j'ai évité |
+|---|---|---|
+| [hpavy/assessment_coenergy](https://github.com/hpavy/assessment_coenergy) | le README le plus clair : un plan simple (méthodologie → modèle → baselines → résultats → exécution) ; un CNN dilaté | pas d'étude de l'influence des réglages de l'essai (2ᵉ mission) |
+| [Fareshd049/coenergy-assessment](https://github.com/Fareshd049/coenergy-assessment) | des figures soignées dans le README ; un notebook comme rapport | un rapport long, avec beaucoup de variantes : difficile à suivre |
+| [soufiane-ech/coEnergy-assessment](https://github.com/soufiane-ech/coEnergy-assessment), [BigB021/coenergy-assessment](https://github.com/BigB021/coenergy-assessment) | la **tête physique** qui garantit les contraintes par construction ; une baseline constante ; l'erreur selon les réglages (créneaux longs = mieux) | CNN-GRU, moyenne de 3 modèles, modèles 4 à 5 fois plus gros… pour presque le même score, de leur propre aveu |
+| [jihanejra/Deep-Learning-…](https://github.com/jihanejra/Deep-Learning-pour-la-caracterisation-energetique-des-batiments) | l'encodage des cibles qui impose $\tau_n < \tau_\infty < \tau_b$ | un Transformer testé et 5 canaux d'entrée, pour un gain de 1 % au plus |
+| [elmehdisahhar/thermal-id](https://github.com/elmehdisahhar/thermal-id) | un CNN résiduel simple ; un découpage par fichier ; l'effet de l'arrondi du capteur | — |
+| [bilal-aouiss/coenergy](https://github.com/bilal-aouiss/coenergy) | la comparaison de plusieurs architectures | aucun chiffre de résultat dans le README |
+
+**3. Vérifier que c'est applicable.** Premier constat important : **mes données ne sont pas les leurs.** Ils ont 480 pas à 1 min, une température de départ de 24,6 °C et un chauffage de 0 ou 7 kW. J'ai 240 pas à 2 min, 4,3 °C au départ, de 4 à 8 kW, et un bâtiment lourd dont les constantes de temps sont 3 fois plus longues. Leurs résultats ne sont donc **ni comparables ni réutilisables** : j'ai refait toute l'exploration des données de zéro.
+
+**4. Construire, mesurer, simplifier.** Ma première version cumulait les idées : CNN + GRU, 17 indices physiques en entrée, une incertitude prédite. Des essais « en retirant un élément à la fois » ont montré que le GRU et les 17 indices apportaient **moins de 0,01 de R²**. J'ai donc gardé la version la plus simple : un CNN qui lit $T$ et $U$, avec une tête physique. Elle est aussi bonne et beaucoup plus facile à expliquer.
+
+**Usage de l'IA.** J'ai travaillé avec un assistant IA (Claude Code). Il m'a servi à lire et résumer les dépôts, écrire et tester le code, et lancer les analyses. Les décisions sont les miennes : quelles sources suivre, le critère « simple et explicable avant tout », abandonner la version complexe, et vérifier chaque résultat avant de l'écrire. Les entraînements ont tourné sur un GPU Kaggle.
 
 ## La démarche
 
