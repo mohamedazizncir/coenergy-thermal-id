@@ -7,8 +7,8 @@
 - [Méthodologie & Traitement des données](#méthodologie--traitement-des-données)
 - [Modèle & Contrainte physique](#modèle--contrainte-physique)
 - [Résultats](#résultats)
+  - [Le choix final : pourquoi la V2](#le-choix-final--pourquoi-la-v2)
   - [Analyse critique des erreurs](#analyse-critique-des-erreurs)
-  - [Version 1 contre version finale](#version-1-complexe-contre-version-finale-simple)
 - [Pourquoi HLC_mit n'est pas identifiable](#pourquoi-hlc_mit-nest-pas-identifiable)
 - [Quel essai choisir ?](#quel-essai-choisir-)
 - [Recommandations](#recommandations)
@@ -47,7 +47,7 @@ Plutôt que de partir d'une page blanche, j'ai d'abord regardé ce qui existait,
 
 **3. Vérifier que c'est applicable.** Premier constat important : **mes données ne sont pas les leurs.** Ils ont 480 pas à 1 min, une température de départ de 24,6 °C et un chauffage de 0 ou 7 kW. J'ai 240 pas à 2 min, 4,3 °C au départ, de 4 à 8 kW, et un bâtiment lourd dont les constantes de temps sont 3 fois plus longues. Leurs résultats ne sont donc **ni comparables ni réutilisables** : j'ai refait toute l'exploration des données de zéro.
 
-**4. Construire, mesurer, simplifier.** Ma première version (V1) cumulait les idées : CNN + GRU, 4 courbes d'entrée (dont l'énergie cumulée), 17 indices physiques et une incertitude prédite. En retirant un élément à la fois, j'ai vu que le GRU et les 17 indices apportaient chacun **moins de 0,01 de R²**. J'ai donc écrit une version simple (V2) : un CNN qui lit seulement $T$ et $U$, avec la tête physique. Elle a 2 fois moins de paramètres et elle est beaucoup plus facile à expliquer, au prix d'un peu de précision. La comparaison chiffrée est dans [Version 1 contre version finale](#version-1-complexe-contre-version-finale-simple). Le code de la V1 reste consultable dans l'historique du dépôt (commit `bc06afc`).
+**4. Construire, mesurer, simplifier.** Ma première version (V1) cumulait les idées : CNN + GRU, 4 courbes d'entrée (dont l'énergie cumulée), 17 indices physiques et une incertitude prédite. En retirant un élément à la fois, j'ai vu que le GRU et les 17 indices apportaient chacun **moins de 0,01 de R²**. J'ai donc écrit une version simple (V2) : un CNN qui lit seulement $T$ et $U$, avec la tête physique. Elle a 2 fois moins de paramètres et elle est beaucoup plus facile à expliquer, au prix d'un peu de précision. La comparaison est dans [Le choix final](#le-choix-final--pourquoi-la-v2). Le code de la V1 reste consultable dans l'historique du dépôt (commit `bc06afc`).
 
 **Usage de l'IA.** J'ai travaillé avec un assistant IA (Claude Code). Il m'a servi à lire et résumer les dépôts, écrire et tester le code, et lancer les analyses. Les décisions sont les miennes : quelles sources suivre, le critère « simple et explicable avant tout », abandonner la version complexe, et vérifier chaque résultat avant de l'écrire. Les entraînements ont tourné sur un GPU Kaggle.
 
@@ -56,8 +56,8 @@ Plutôt que de partir d'une page blanche, j'ai d'abord regardé ce qui existait,
 ```mermaid
 flowchart LR
     A["1. Explorer<br/>les données"] --> B["2. Préparer<br/>capteur 0,1 °C · découpage"]
-    B --> C["3. Modéliser<br/>CNN + tête physique"]
-    C --> D["4. Évaluer<br/>vs 2 baselines"]
+    B --> C["3. Modéliser<br/>V1 riche · V2 simple"]
+    C --> D["4. Évaluer<br/>V1, V2, 5 baselines<br/>et choisir"]
     D --> E["5. Analyser<br/>quel essai, quelle durée,<br/>quel capteur ?"]
 ```
 
@@ -103,6 +103,18 @@ Une erreur en log est une erreur en **pourcentage** : les 6 indicateurs comptent
 
 ## Modèle & Contrainte physique
 
+J'ai construit et évalué deux versions dans les mêmes conditions : même découpage, même capteur, même test, même tête physique.
+
+**V1, la première version.** Elle réunissait les idées des travaux étudiés :
+- un CNN + une BiGRU + une attention ;
+- 4 courbes d'entrée ($T$, $U$, l'énergie cumulée $\int U\,dt$, le gain $\Delta T/E$) ;
+- 17 indices physiques, dont un modèle 1R1C ajusté sur chaque courbe ;
+- une incertitude prédite pour chaque indicateur.
+
+Elle compte 414 000 paramètres. Son code est dans l'historique du dépôt (commit `bc06afc`).
+
+**V2, la version retenue.** Elle part de ce que les mesures de la V1 ont montré (voir [Le choix final](#le-choix-final--pourquoi-la-v2)) :
+
 ```mermaid
 flowchart LR
     X["T(t), U(t)<br/>240 pas"] --> C["CNN 1D<br/>6 blocs"]
@@ -112,11 +124,14 @@ flowchart LR
     H --> Y["HLC · HLC_ext · HLC_mit<br/>τb · τn · τ∞"]
 ```
 
-Choix d'architecture :
-
-- **Un CNN 1D** lit les deux courbes. Ses filtres « regardent » la courbe à 6 échelles de plus en plus larges (de 2 min à 8 h), pour voir à la fois les commutations du chauffage et la tendance lente.
+- **Un CNN 1D** lit seulement les deux courbes de l'énoncé. Ses filtres « regardent » la courbe à 6 échelles de plus en plus larges (de 2 min à 8 h), pour voir à la fois les commutations du chauffage et la tendance lente.
 - **Résumé de la courbe** : la moyenne, le maximum et la valeur finale de ce que le CNN a extrait.
+- **192 000 paramètres**, 2 fois moins que la V1.
+
+Dans les deux versions :
+
 - **Un seul modèle pour les 6 indicateurs** : ils sont fortement liés (un bâtiment qui perd beaucoup se refroidit vite), le modèle partage donc ce qu'il apprend entre eux.
+- **Perte** : erreur quadratique sur le logarithme standardisé de chaque indicateur, avec le même poids pour chacun.
 
 **Contrainte physique majeure** : le réseau ne sort pas directement les 6 indicateurs mais 5 nombres libres $q$, que la **tête physique** transforme :
 
@@ -127,13 +142,15 @@ Ainsi $HLC = HLC_{ext} + HLC_{mit}$, les valeurs positives et l'ordre $\tau_n < 
 
 ## Résultats
 
-Trois modèles, évalués sur les **200 000 simulations de test** :
+Modèles évalués sur les **mêmes 200 000 simulations de test** :
 
 | Modèle | Idée |
 |---|---|
 | **Médiane** | répond toujours le bâtiment typique : le score à battre |
-| **Gradient boosting** | méthode classique, sur 8 indices calculés à la main (échauffement final, énergie injectée…) |
-| **CNN** | lit les courbes complètes |
+| **1R1C** | modèle physique minimal (un mur, une capacité) ajusté sur chaque courbe |
+| **Gradient boosting** | méthode classique sur 17 indices calculés à la main (la meilleure des baselines testées) |
+| **V1** | la première version (ligne de comparaison) |
+| **V2** | le modèle retenu |
 
 Trois métriques, chacune répond à une question :
 
@@ -146,26 +163,32 @@ Trois métriques, chacune répond à une question :
 | Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 17.2 % | 29.6 % | 22.3 % | 19.2 % | 17.3 % | 19.6 % |
-| Gradient boosting | 16.5 % | 27.0 % | 21.5 % | 17.0 % | 16.5 % | 17.3 % |
-| CNN | **12.4 %** | **13.6 %** | **21.1 %** | **14.1 %** | **13.0 %** | **14.4 %** |
+| 1R1C | 16.9 % | 28.4 % | 22.0 % | 19.2 % | 17.4 % | 19.6 % |
+| Gradient boosting | 16.2 % | 26.2 % | 21.4 % | 16.3 % | 16.1 % | 16.5 % |
+| V1 | **12.2 %** | **13.2 %** | **20.9 %** | **13.7 %** | **12.5 %** | **14.0 %** |
+| **V2 (retenue)** | 12.4 % | 13.6 % | 21.1 % | 14.1 % | 13.0 % | 14.4 % |
 
 **MAE** (W/K pour HLC, heures pour τ) :
 
 | Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
 |---|---:|---:|---:|---:|---:|---:|
 | Médiane | 35.2 | 28.6 | 22.3 | 27.6 | 7.4 | 25.4 |
-| Gradient boosting | 34.3 | 27.4 | 21.8 | 24.4 | 7.0 | 22.4 |
-| CNN | **26.6** | **14.5** | **21.1** | **20.0** | **5.4** | **18.5** |
+| 1R1C | 35.3 | 28.8 | 22.3 | 27.3 | 7.4 | 25.2 |
+| Gradient boosting | 33.8 | 26.7 | 21.7 | 23.5 | 6.9 | 21.5 |
+| V1 | **26.0** | **13.5** | **21.1** | **19.8** | **5.3** | **18.3** |
+| **V2 (retenue)** | 26.6 | 14.5 | 21.1 | 20.0 | 5.4 | 18.5 |
 
 **R²** — plus haut est meilleur :
 
 | Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
 |---|---:|---:|---:|---:|---:|---:|
-| Médiane | 0.00 | 0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
-| Gradient boosting | 0.04 | 0.05 | 0.03 | 0.20 | 0.10 | 0.21 |
-| CNN | **0.40** | **0.68** | **0.09** | **0.46** | **0.45** | **0.46** |
+| Médiane | 0.00 | -0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
+| 1R1C | -0.01 | -0.02 | -0.01 | 0.01 | 0.00 | 0.01 |
+| Gradient boosting | 0.06 | 0.10 | 0.04 | 0.26 | 0.13 | 0.27 |
+| V1 | **0.43** | **0.72** | 0.09 | **0.47** | **0.46** | **0.47** |
+| **V2 (retenue)** | 0.40 | 0.68 | **0.09** | 0.46 | 0.45 | 0.46 |
 
-**Par famille** (moyenne des indicateurs de la famille) :
+**Par famille** (V2, moyenne des indicateurs de la famille) :
 
 | Famille | Erreur (%) | R² |
 |---|---:|---:|
@@ -177,22 +200,37 @@ Trois métriques, chacune répond à une question :
 
 ![Comparaison des modèles](docs/figures/results_comparison.png)
 
+Ce qu'il faut retenir :
+
+- **La V2 bat nettement toutes les baselines**, sur les 6 indicateurs. Le plus grand gain est sur $HLC_{ext}$ : l'erreur passe de 30 % (médiane) à 14 %, et le R² atteint 0,68.
+- **La V1 fait à peine mieux** (+0,03 de R² sur le HLC, moins de 0,5 point d'erreur) : voir le choix ci-dessous.
+- **Les baselines sur indices font à peine mieux que la médiane**, même avec 17 indices (Ridge et boosting sur 8 indices font moins bien encore). Le **1R1C ne prédit rien** : un modèle physique trop simple ne suffit pas sur 8 h pour un bâtiment lourd. L'information utile est dans la **forme** de la courbe, que seuls les réseaux lisent en entier.
+- **Les R² restent modérés** (0,4 à 0,7, hors $HLC_{mit}$). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
+- **$HLC_{mit}$ n'est pas mieux prédit que par la médiane**, par aucun modèle. La section [HLC_mit](#pourquoi-hlc_mit-nest-pas-identifiable) explique pourquoi.
+
+### Le choix final : pourquoi la V2
+
+J'ai mesuré l'apport de chaque élément de la V1 en le retirant (400 000 simulations, 8 époques, même test) :
+
+| R² du HLC | V1 complète | V1 sans GRU | V1 sans les 17 indices | V2 + énergie | **V2** |
+|---|---:|---:|---:|---:|---:|
+| 400 000 simulations | 0.345 | 0.337 | 0.346 | 0.330 | 0.297 |
+
+- **Le GRU et les 17 indices (dont le 1R1C) n'apportent rien** : moins de 0,01 de R².
+- **L'écart vient surtout de l'énergie cumulée** en entrée : l'ajouter à la V2 récupère les deux tiers de l'écart. Avec toutes les données, il ne reste que 0,03 de R² sur le HLC.
+
+**Ma décision** : la **V2**, 2 fois plus petite et explicable en une phrase (« un CNN lit les deux courbes de l'énoncé »), pour une perte de précision faible. L'énergie cumulée est la première amélioration à lui ajouter (voir [Limites](#limites)). Les figures et analyses suivantes portent sur la V2.
+
 ![Prédit contre vrai](docs/figures/results_pred_vs_true.png)
 
 ![Courbe d'apprentissage](docs/figures/results_learning_curve.png)
 
-Ce qu'il faut retenir :
-
-- **Le CNN est le meilleur sur les 6 indicateurs.** Le plus grand gain est sur $HLC_{ext}$ : l'erreur passe de 30 % (médiane) à 14 %, et le R² atteint 0,68.
-- **Le gradient boosting fait à peine mieux que la médiane.** 8 indices résumés ne suffisent pas : l'information utile est dans la **forme** de la courbe, que le CNN lit en entier.
-- **Les R² restent modérés** (0,4 à 0,7, hors $HLC_{mit}$). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
 - **Les prédictions sont resserrées vers le centre** : les bâtiments extrêmes (très isolés ou très déperditifs) sont ramenés vers la moyenne (détail ci-dessous).
 - **Pas de sur-apprentissage** : à la fin, l'erreur de validation rejoint celle d'entraînement. La bosse des époques 3 à 5 correspond au moment où le *learning rate* est le plus élevé ; elle disparaît quand il redescend. Un premier entraînement, avec arrêt anticipé, s'était arrêté sur cette bosse (R² du HLC 0,27) : je l'ai relancé sans arrêt anticipé.
-- **$HLC_{mit}$ n'est pas mieux prédit que par la médiane**, par aucun modèle. La section suivante explique pourquoi.
 
 ### Analyse critique des erreurs
 
-**Incertitude des scores.** Les intervalles de confiance à 95 % (bootstrap, 200 tirages sur les 200 000 simulations de test) sont très étroits : R² du HLC entre 0,396 et 0,402, erreur entre 12,35 % et 12,43 %. Les écarts avec les baselines sont donc largement significatifs. Ces intervalles ne mesurent pas la variabilité d'un entraînement à l'autre (une seule graine).
+**Incertitude des scores (V2).** Les intervalles de confiance à 95 % (bootstrap, 200 tirages sur les 200 000 simulations de test) sont très étroits : R² du HLC entre 0,396 et 0,402, erreur entre 12,35 % et 12,43 %. Les écarts avec les baselines sont donc largement significatifs. Ces intervalles ne mesurent pas la variabilité d'un entraînement à l'autre (une seule graine).
 
 **Erreur selon le bâtiment.** On range les bâtiments en 5 groupes égaux selon la vraie valeur de chaque indicateur :
 
@@ -203,68 +241,6 @@ Ce qu'il faut retenir :
 - **$HLC_{mit}$ est l'extrême de ce comportement** (+44 % / −26 %) : le modèle répond presque la même valeur pour tous les bâtiments, faute d'information (voir plus bas).
 
 C'est le comportement attendu quand la mesure ne suffit pas à trancher : face à des bâtiments indiscernables (constat 4), la réponse la plus sûre est une valeur prudente. Pour un usage réel, il faut donc se méfier des bâtiments annoncés comme très performants ou très déperditifs.
-
-### Version 1 (complexe) contre version finale (simple)
-
-Avant le modèle final, j'ai construit une version plus riche (V1) en combinant les meilleures idées des travaux étudiés. Elle a été évaluée dans les mêmes conditions : même découpage, même capteur 0,1 °C, même test.
-
-**L'approche de la V1 :**
-
-- **ThermalNet** : CNN dilaté (6 blocs résiduels), puis une **BiGRU** sur la séquence sous-échantillonnée et un **pooling par attention** ;
-- **4 courbes d'entrée** : $T - T_0$, $U$, l'énergie cumulée $E(t) = \int_0^t U\,dt$ et le gain apparent $\Delta T / E$ ;
-- **17 indices physiques** ajoutés à la tête : échauffements, pente finale, saut initial, énergie, statistiques de puissance, commutations, et les paramètres d'un **modèle 1R1C** ajusté sur chaque courbe ($H$, $C$, $\tau = C/H$…) ;
-- **une incertitude prédite** par indicateur (perte gaussienne), pour donner un intervalle de confiance ;
-- la même tête physique, et 4 baselines : constante, 1R1C, Ridge et gradient boosting sur les 17 indices.
-
-**Ses résultats** (1,6 M simulations, 10 époques, 0 % de violation physique) :
-
-| R² sur le test | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
-|---|---:|---:|---:|---:|---:|---:|
-| Constante | 0.00 | 0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
-| 1R1C | -0.01 | -0.02 | -0.01 | 0.01 | 0.00 | 0.01 |
-| Ridge (17 indices) | 0.03 | 0.02 | 0.03 | 0.18 | 0.07 | 0.18 |
-| Gradient boosting (17 indices) | 0.06 | 0.10 | 0.04 | 0.26 | 0.13 | 0.27 |
-| **ThermalNet (V1)** | **0.43** | **0.72** | **0.09** | **0.47** | **0.46** | **0.47** |
-| *Erreur ThermalNet (%)* | *12.2* | *13.2* | *20.9* | *13.7* | *12.5* | *14.0* |
-| *Couverture de l'intervalle à 95 %* | *95.7 %* | *96.0 %* | *96.2 %* | *95.5 %* | *95.6 %* | *95.6 %* |
-
-- Le **1R1C** (un mur, une capacité) ne prédit rien : un modèle physique trop simple ne suffit pas sur 8 h pour un bâtiment lourd.
-- L'**incertitude** était bien calibrée : les intervalles à 95 % contenaient la vraie valeur dans 95,5 à 96,2 % des cas.
-- Les **ablations** (400 000 simulations) donnaient déjà les mêmes leçons que la V2. Capteur 0,01 °C : R² du HLC de 0,35 à 0,46, et 0,49 avec un capteur parfait. Essai de 2 h : R² du HLC de 0,08.
-- L'**étude des protocoles** menait aux mêmes conclusions : la probabilité d'être allumé est le levier principal (erreur sur $HLC_{ext}$ de 16,5 % à 11,2 %), les créneaux très courts dégradent l'estimation, la puissance compte peu, et rien ne change $HLC_{mit}$. Le protocole explique toutefois moins de 4 % de la variance de l'erreur d'une simulation à l'autre.
-
-**Pourquoi j'ai simplifié.** Les ablations ont montré que le GRU et les 17 indices (dont le 1R1C) n'apportaient rien. La V1 était difficile à expliquer pour un gain que les mesures ne retrouvaient pas. Les tableaux suivants comparent les deux versions.
-
-Même entraînement (400 000 simulations, 8 époques), même test (200 000 simulations). Chaque colonne de la V1 retire un seul élément :
-
-| R² sur le test | V1 complète | V1 sans GRU | V1 sans les 17 indices | V2 + énergie | **V2 (finale)** |
-|---|---:|---:|---:|---:|---:|
-| HLC | **0.345** | 0.337 | 0.346 | 0.330 | 0.297 |
-| HLC<sub>ext</sub> | **0.599** | 0.586 | **0.599** | 0.578 | 0.545 |
-| τ<sub>b</sub> | **0.411** | 0.408 | 0.409 | 0.403 | 0.397 |
-| τ<sub>n</sub> | **0.396** | 0.393 | 0.391 | 0.382 | 0.372 |
-| Erreur HLC (%) | **13.2** | 13.2 | 13.2 | 13.4 | 13.5 |
-
-| Complexité | V1 | V2 |
-|---|---|---|
-| Entrées | 4 courbes + 17 indices calculés | 2 courbes ($T$, $U$) |
-| Paramètres | 414 000 | 192 000 |
-| Code (`src/`) | ≈ 1 950 lignes | ≈ 1 300 lignes |
-
-Ce qu'on en tire :
-
-- **Le GRU et les 17 indices sont inutiles** : les retirer change le R² de moins de 0,01.
-- **La V1 reste meilleure d'environ 0,05 de R² sur le HLC à 400 000 simulations**, surtout grâce à l'**énergie cumulée** $\int U\,dt$ donnée en entrée. L'ajouter à la V2 récupère les deux tiers de l'écart (0,30 → 0,33). Le reste vient des autres choix de la V1 (canal $\Delta T / E$, réseau plus large), que je n'ai pas mesurés séparément.
-- **Mon choix** : la V2. Elle est plus petite, se comprend en une phrase (« un CNN lit les deux courbes de l'énoncé ») et chaque élément y a une raison d'être. Ajouter l'énergie cumulée est la première amélioration à faire (voir [Limites](#limites)).
-
-**Sur les 1,6 M simulations**, l'écart se réduit encore :
-
-| R² sur le test | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
-|---|---:|---:|---:|---:|---:|---:|
-| V1 (10 époques) | 0.43 | 0.72 | 0.09 | 0.47 | 0.46 | 0.47 |
-| **V2 (12 époques)** | 0.40 | 0.68 | 0.09 | 0.46 | 0.45 | 0.46 |
-
-Avec 2 fois moins de paramètres, la V2 est à 0,03 de la V1 sur le HLC et à 0,01 sur les τ.
 
 ## Pourquoi HLC_mit n'est pas identifiable
 
@@ -285,7 +261,7 @@ Trois questions, une figure chacune :
 2. **Quelle durée d'essai ?** Le même modèle entraîné sur 2, 4, 6 et 8 h.
 3. **Quel capteur ?** Le même modèle avec un capteur à 0,1 °C et à 0,01 °C.
 
-Chaque étude ne change **qu'une seule chose** par rapport à une référence commune (`configs/studies/`, 400 000 simulations).
+Chaque étude ne change **qu'une seule chose** par rapport à une référence commune (`configs/studies/`, 400 000 simulations). La V1 donnait les mêmes tendances pour les trois questions.
 
 ### 1. Quels réglages de l'essai ?
 

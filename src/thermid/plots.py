@@ -219,7 +219,7 @@ def plot_model_comparison(
 ) -> plt.Figure:
     """Barres groupées : un groupe par indicateur, une barre par modèle."""
     models = list(table.columns)
-    colors = ["#b5b5b5", ORANGE, BLUE][-len(models) :]
+    colors = ["#b5b5b5", ORANGE, VIOLET, BLUE][-len(models) :]
     x = np.arange(len(table.index))
     w = 0.8 / len(models)
     fig, ax = plt.subplots(figsize=(10, 3.6))
@@ -231,6 +231,7 @@ def plot_model_comparison(
     label = "erreur moyenne (%)" if metric == "MAPE_%" else metric
     ax.set_ylabel(label)
     ax.axhline(0, color="#bbbbbb", lw=0.8)
+    ax.set_ylim(0, float(table.to_numpy().max()) * 1.18)
     ax.legend(ncols=len(models), fontsize=8.5, loc="upper left")
     ax.set_title(
         f"{label.capitalize()} sur les 200 000 simulations de test — plus bas est meilleur"

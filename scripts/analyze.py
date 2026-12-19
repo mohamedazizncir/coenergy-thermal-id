@@ -82,13 +82,47 @@ def main() -> None:
         for k, v in models.items()
         if (args.art / "baselines" / f"{v}_metrics.csv").exists()
     }
-    table["CNN"] = m
+    table["V2 : CNN (retenue)"] = m
+    table = {
+        ("Gradient boosting (8 indices)" if k == "Gradient boosting" else k): v
+        for k, v in table.items()
+    }
+    # la V1 (même découpage, même capteur, même test) : ses baselines et son réseau
+    v1_names = {
+        "1R1C": "1R1C",
+        "Ridge": "Ridge (17 indices)",
+        "Gradient boosting": "Gradient boosting (17 indices)",
+        "ThermalNet": "V1 : ThermalNet",
+    }
+    order = [
+        "Médiane",
+        "1R1C",
+        "Ridge (17 indices)",
+        "Gradient boosting (8 indices)",
+        "Gradient boosting (17 indices)",
+        "V1 : ThermalNet",
+        "V2 : CNN (retenue)",
+    ]
     for metric in ("MAE", "MAPE_%", "R2"):
-        pd.DataFrame({k: v[metric] for k, v in table.items()}).T.to_csv(
-            out / f"comparison_{metric}.csv"
-        )
-    mape = pd.DataFrame({k: v["MAPE_%"] for k, v in table.items()})
-    plots.plot_model_comparison(mape, "MAPE_%", fig / "results_comparison.png")
+        comp = pd.DataFrame({k: v[metric] for k, v in table.items()}).T
+        v1_file = args.art / "v1" / f"comparison_{metric}.csv"
+        if v1_file.exists():
+            v1 = pd.read_csv(v1_file, index_col=0).rename(index=v1_names)
+            comp = pd.concat([comp, v1.loc[list(v1_names.values())]])
+        comp = comp.loc[[k for k in order if k in comp.index]]
+        comp.to_csv(out / f"comparison_{metric}.csv")
+        if metric == "MAPE_%":
+            shown = [
+                "Médiane",
+                "Gradient boosting (17 indices)",
+                "V1 : ThermalNet",
+                "V2 : CNN (retenue)",
+            ]
+            plots.plot_model_comparison(
+                comp.loc[[k for k in shown if k in comp.index]].T,
+                "MAPE_%",
+                fig / "results_comparison.png",
+            )
 
     # 3. influence des réglages de l'essai
     df = error_table(y, yp, pred["sol"], list(pred["sol_names"]))
