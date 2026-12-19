@@ -223,7 +223,7 @@ CDT & 13,8 & 0,46 \\
 \item Le CNN est le meilleur sur les six indicateurs. Le plus grand gain est sur $\HLC_\ext$ : l'erreur passe de 30\,\% (médiane) à 14\,\%.
 \item Le gradient boosting fait à peine mieux que la médiane : 8 indices résumés ne suffisent pas, l'information utile est dans la \emph{forme} des courbes.
 \item Les $R^2$ restent modérés (0,4 à 0,7 hors $\HLC_\mit$), ce qui est cohérent avec le constat~4 : une partie de l'erreur vient de l'essai lui-même.
-\item Les prédictions sont resserrées vers le centre (figure~\ref{fig:predvrai}) : les bâtiments extrêmes sont ramenés vers la moyenne. C'est le comportement attendu quand l'information manque.
+\item Les prédictions sont resserrées vers le centre (figure~\ref{fig:predvrai}) : les bâtiments extrêmes sont ramenés vers la moyenne (section~\ref{sec:critique}).
 \item Pas de sur-apprentissage (figure~\ref{fig:courbe}). La bosse des époques 3 à 5 correspond au \emph{learning rate} le plus élevé ; elle disparaît quand il redescend. Un premier entraînement, avec arrêt anticipé, s'était arrêté sur cette bosse ($R^2$ du HLC 0,27) : je l'ai relancé sans arrêt anticipé.
 \end{itemize}
 
@@ -233,6 +233,27 @@ CDT & 13,8 & 0,46 \\
 \caption{Courbe d'apprentissage du modèle final.}
 \label{fig:courbe}
 \end{figure}
+
+\subsection{Analyse critique des erreurs}
+\label{sec:critique}
+
+\paragraph{Incertitude des scores.} Les intervalles de confiance à 95\,\% (bootstrap, 200 tirages sur le test) sont très étroits : $R^2$ du HLC entre 0,396 et 0,402, MAPE entre 12,35 et 12,43\,\% ; $R^2$ de $\HLC_\ext$ entre 0,683 et 0,687. Les écarts avec les baselines sont donc largement significatifs. Ces intervalles ne mesurent pas la variabilité d'un entraînement à l'autre (une seule graine).
+
+\paragraph{Erreur selon le bâtiment.} Les bâtiments sont rangés en cinq groupes égaux selon la vraie valeur de chaque indicateur (figure~\ref{fig:biais}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{results_bias.png}
+\caption{Erreur relative signée (positive = surestimation) selon la vraie valeur de l'indicateur.}
+\label{fig:biais}
+\end{figure}
+
+\begin{itemize}
+\item Au centre, le modèle est précis : environ 9\,\% d'erreur sur le HLC.
+\item Aux extrêmes, il ramène vers la moyenne : le cinquième des bâtiments au HLC le plus faible est surestimé de 19\,\%, le cinquième le plus élevé sous-estimé de 16\,\% ; de même pour les $\tau$ ($+21$\,\% / $-16$\,\%).
+\item $\HLC_\mit$ est l'extrême de ce comportement ($+44$\,\% / $-26$\,\%) : le modèle répond presque la même valeur pour tous.
+\end{itemize}
+C'est le comportement attendu face à des bâtiments indiscernables (constat~4) : la réponse la plus sûre est une valeur prudente. En pratique, il faut se méfier des bâtiments annoncés comme très performants ou très déperditifs.
 
 %=====================================================================
 \section{Première version (V1) : approche, résultats et simplification}
@@ -388,7 +409,21 @@ Puissance & sans effet sur le HLC et les $\tau$ ; $\HLC_\ext$ un peu meilleur à
 
 Un chauffage souvent allumé, sans commutations trop rapides, fait monter la température plus haut et plus régulièrement : le signal dépasse nettement la précision du capteur et la réponse du bâtiment devient lisible.
 
-\paragraph{Compromis HLC $\leftrightarrow$ $\tau$.} Pas de compromis marqué : les mêmes réglages aident les trois familles. La probabilité d'être allumé est meilleure vers 0,7 pour le HLC comme pour les $\tau$ ; seule la puissance a un effet propre à $\HLC_\ext$, et il est faible.
+\paragraph{Réglages combinés.} Les deux réglages qui comptent sont croisés ($4 \times 4$ groupes, environ 12\,500 essais par case, figure~\ref{fig:carte}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{results_map.png}
+\caption{Erreur moyenne du HLC et des constantes de temps selon la probabilité d'être allumé et la durée des créneaux.}
+\label{fig:carte}
+\end{figure}
+
+\begin{itemize}
+\item Le pire cas est le même pour les deux familles : chauffage rarement allumé ($p \approx 0{,}5$) avec des créneaux courts (0,25~h), soit 14,7\,\% sur le HLC et 16,5\,\% sur les $\tau$.
+\item À probabilité faible, des créneaux longs compensent en grande partie (HLC 11,8\,\% avec 1,75~h) ; à probabilité élevée, la durée des créneaux ne compte presque plus.
+\end{itemize}
+
+\paragraph{Compromis HLC $\leftrightarrow$ $\tau$ : faible, mais réel.} Le HLC est le mieux estimé à probabilité moyenne ($p \approx 0{,}63$, créneaux de 0,75~h : 11,6\,\%), les $\tau$ préfèrent un chauffage plus souvent allumé ($p \approx 0{,}78$, créneaux de 1,75~h : 12,8\,\%). Ce second réglage reste très bon pour le HLC (12,0\,\%) : c'est le meilleur compromis. La V1 avait trouvé exactement les deux mêmes zones. La puissance n'a d'effet que sur $\HLC_\ext$, et il est faible.
 
 \subsection{Durée de l'essai et capteur}
 
@@ -412,7 +447,7 @@ Ces études utilisent le modèle de référence à 400\,000 simulations (figure~
 \section{Recommandations opérationnelles}
 
 \begin{enumerate}
-\item \textbf{Chauffer souvent, sans commuter trop vite} : probabilité d'être allumé $\geq$ 0,7 et créneaux d'au moins 0,5~h. La puissance peut rester basse (4 à 5~kW).
+\item \textbf{Chauffer souvent, par créneaux longs} : probabilité d'être allumé autour de 0,8 et créneaux de 1,5 à 2~h, le meilleur compromis entre HLC (12,0\,\%) et $\tau$ (12,8\,\%). Éviter surtout de combiner chauffage rare et créneaux courts. La puissance peut rester basse (4 à 5~kW).
 \item \textbf{Garder l'essai de 8~h}, jamais moins de 4~h : en dessous, le HLC n'est plus mesurable.
 \item \textbf{Un capteur à 0,01~°C} si possible : le gain le plus simple à obtenir sur les trois familles.
 \item \textbf{Pour $\HLC_\mit$, changer l'essai, pas le modèle} : mesurer la température du logement voisin, ou le chauffer aussi.
@@ -432,7 +467,7 @@ Ces études utilisent le modèle de référence à 400\,000 simulations (figure~
 %=====================================================================
 \section{Reproductibilité}
 
-Le code est organisé en un paquet Python \texttt{thermid} (\texttt{src/thermid/} : données, modèle, entraînement, évaluation, exploration, figures), appelé par des scripts (une commande par étape) et par le notebook \texttt{notebooks/report.ipynb}, qui sert de rapport exécutable. L'environnement est figé avec \texttt{uv} (\texttt{pyproject.toml}, \texttt{uv.lock}) et le modèle est implémenté en PyTorch. Neuf tests unitaires vérifient notamment que les contraintes physiques tiennent pour n'importe quels poids.
+Le code est organisé en un paquet Python \texttt{thermid} (\texttt{src/thermid/} : données, modèle, entraînement, évaluation, exploration, figures), appelé par des scripts (une commande par étape) et par le notebook \texttt{notebooks/report.ipynb}, qui sert de rapport exécutable. L'environnement est figé avec \texttt{uv} (\texttt{pyproject.toml}, \texttt{uv.lock}) et le modèle est implémenté en PyTorch. Onze tests unitaires vérifient notamment que les contraintes physiques tiennent pour n'importe quels poids.
 
 \begin{verbatim}
 uv sync

@@ -22,7 +22,10 @@ import pandas as pd  # noqa: E402
 from thermid import plots  # noqa: E402
 from thermid.evaluate import (  # noqa: E402
     ACTIVE_PARAMS,
+    bias_by_true_value,
+    bootstrap_ci,
     error_by_param,
+    error_map,
     error_table,
     family_metrics,
     influence_summary,
@@ -94,6 +97,25 @@ def main() -> None:
         t.to_csv(out / f"error_by_{p}.csv", index=False)
     influence_summary(df).to_csv(out / "influence_summary.csv", index=False)
     plots.plot_error_by_param(tables, fig / "results_settings.png")
+
+    # 3 bis. analyse critique : incertitude des scores, biais selon le bâtiment,
+    # réglages combinés (probabilité d'allumage × durée des créneaux)
+    bootstrap_ci(y, yp).to_csv(out / "final_bootstrap_ci.csv")
+    bias = bias_by_true_value(y, yp)
+    bias.to_csv(out / "bias_by_true_value.csv", index=False)
+    plots.plot_bias_by_true(bias, fig / "results_bias.png")
+    maps = {
+        fam: error_map(df, "prbs_probability_on", "prbs_min_duration_hours", fam)
+        for fam in ("HLC", "CDT")
+    }
+    for fam, mp in maps.items():
+        mp.to_csv(out / f"error_map_{fam}.csv")
+    plots.plot_error_maps(
+        maps,
+        "durée des créneaux ON/OFF (h)",
+        "probabilité d'être allumé",
+        fig / "results_map.png",
+    )
 
     # 4. leviers : durée de l'essai, capteur, entrée énergie
     dur, sens, inp = (_family_r2(runs, d) for d in (DURATION, SENSOR, INPUTS))

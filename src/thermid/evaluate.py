@@ -104,3 +104,77 @@ def influence_summary(df: pd.DataFrame, n_bins: int = 5) -> pd.DataFrame:
                 }
             )
     return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------------------
+# Analyse critique des erreurs
+# --------------------------------------------------------------------------------------
+
+
+def bootstrap_ci(
+    y_true: np.ndarray, y_pred: np.ndarray, n_boot: int = 200, seed: int = 0
+) -> pd.DataFrame:
+    """Intervalle de confiance à 95 % de la MAPE et du R² (bootstrap sur les simulations).
+
+    On retire ``n_boot`` fois un échantillon de test de même taille, avec remise, et on
+    garde les quantiles 2,5 % et 97,5 % de chaque métrique.
+    """
+    rng = np.random.default_rng(seed)
+    t, p = y_true.astype(np.float64), y_pred.astype(np.float64)
+    n = len(t)
+    mape, r2 = [], []
+    for _ in range(n_boot):
+        i = rng.integers(0, n, n)
+        tb, pb = t[i], p[i]
+        mape.append(np.mean(np.abs(pb - tb) / tb, axis=0) * 100)
+        r2.append(1 - ((pb - tb) ** 2).sum(0) / ((tb - tb.mean(0)) ** 2).sum(0))
+    mape, r2 = np.array(mape), np.array(r2)
+    return pd.DataFrame(
+        {
+            "MAPE_bas": np.percentile(mape, 2.5, axis=0),
+            "MAPE_haut": np.percentile(mape, 97.5, axis=0),
+            "R2_bas": np.percentile(r2, 2.5, axis=0),
+            "R2_haut": np.percentile(r2, 97.5, axis=0),
+        },
+        index=list(TARGET_NAMES),
+    )
+
+
+def bias_by_true_value(y_true: np.ndarray, y_pred: np.ndarray, n_bins: int = 5) -> pd.DataFrame:
+    """Erreur relative **signée** (%) selon la vraie valeur de l'indicateur.
+
+    Les simulations sont rangées en ``n_bins`` groupes égaux selon la vraie valeur.
+    Un biais positif pour les petites valeurs et négatif pour les grandes montre que le
+    modèle ramène les bâtiments extrêmes vers la moyenne.
+    """
+    rows = []
+    for k, name in enumerate(TARGET_NAMES):
+        t, p = y_true[:, k], y_pred[:, k]
+        q = pd.qcut(t, n_bins, labels=False)
+        err = (p - t) / t * 100
+        for b in range(n_bins):
+            m = q == b
+            rows.append(
+                {
+                    "indicateur": name,
+                    "groupe": b + 1,
+                    "valeur_vraie_médiane": float(np.median(t[m])),
+                    "biais_%": float(err[m].mean()),
+                    "MAPE_%": float(np.abs(err[m]).mean()),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def error_map(df: pd.DataFrame, row: str, col: str, family: str, n_bins: int = 4) -> pd.DataFrame:
+    """Erreur moyenne d'une famille pour chaque combinaison de deux réglages.
+
+    Chaque réglage est découpé en ``n_bins`` groupes égaux ; la table donne l'erreur
+    moyenne (%) dans chaque case, indexée par la valeur médiane des deux réglages.
+    """
+    r = pd.qcut(df[row], n_bins, duplicates="drop")
+    c = pd.qcut(df[col], n_bins, duplicates="drop")
+    g = df.groupby([r, c], observed=True)[f"err_{family}"].mean().unstack()
+    g.index = df.groupby(r, observed=True)[row].median().round(2).to_numpy()
+    g.columns = df.groupby(c, observed=True)[col].median().round(2).to_numpy()
+    return g

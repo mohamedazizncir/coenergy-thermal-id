@@ -284,3 +284,65 @@ def plot_levers(table: pd.DataFrame, title: str, path: Path | str | None = None)
     fig.tight_layout()
     save(fig, path)
     return fig
+
+
+def plot_bias_by_true(table: pd.DataFrame, path: Path | str | None = None) -> plt.Figure:
+    """Biais relatif (%) selon la vraie valeur de l'indicateur (5 groupes égaux).
+
+    Les trois constantes de temps se comportent de la même façon : elles sont
+    regroupées en une seule courbe (moyenne des trois).
+    """
+    t = table.copy()
+    t["courbe"] = t["indicateur"].where(~t["indicateur"].str.startswith("tau"), "tau")
+    g = t.groupby(["courbe", "groupe"], sort=False)["biais_%"].mean().unstack()
+    styles = {
+        "HLC": ("HLC", BLUE, "-"),
+        "HLC_ext": (PRETTY["HLC_ext"], ORANGE, "-"),
+        "HLC_mit": (PRETTY["HLC_mit"], ORANGE, "--"),
+        "tau": (r"$\tau_b, \tau_n, \tau_\infty$ (moyenne)", AQUA, "-"),
+    }
+    fig, ax = plt.subplots(figsize=(6.6, 3.4))
+    for key, (label, color, ls) in styles.items():
+        ax.plot(g.columns, g.loc[key], marker="o", ms=4, ls=ls, color=color, label=label)
+    ax.axhline(0, color=INK2, lw=0.8)
+    ax.set_xticks(range(1, 6), ["très faible", "faible", "moyen", "élevé", "très élevé"])
+    ax.set_xlabel("vraie valeur de l'indicateur (5 groupes égaux)")
+    ax.set_ylabel("biais moyen (%)")
+    ax.set_title("Biais selon la vraie valeur du bâtiment")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    save(fig, path)
+    return fig
+
+
+def plot_error_maps(
+    maps: dict[str, pd.DataFrame], xlabel: str, ylabel: str, path: Path | str | None = None
+) -> plt.Figure:
+    """Cartes d'erreur (%) pour deux réglages combinés, une carte par famille."""
+    fig, axes = plt.subplots(1, len(maps), figsize=(4.3 * len(maps), 3.6))
+    axes = np.atleast_1d(axes)
+    for ax, (fam, m) in zip(axes, maps.items(), strict=True):
+        v = m.to_numpy()
+        im = ax.imshow(v, cmap="Blues", aspect="auto", origin="lower")
+        for i in range(v.shape[0]):
+            for j in range(v.shape[1]):
+                dark = v[i, j] > np.nanmin(v) + 0.6 * (np.nanmax(v) - np.nanmin(v))
+                ax.text(
+                    j,
+                    i,
+                    f"{v[i, j]:.1f}",
+                    ha="center",
+                    va="center",
+                    fontsize=9,
+                    color="white" if dark else INK,
+                )
+        ax.set_xticks(range(v.shape[1]), [f"{c:g}" for c in m.columns])
+        ax.set_yticks(range(v.shape[0]), [f"{r:g}" for r in m.index])
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+        ax.set_title(f"{fam} : erreur moyenne (%)")
+        ax.grid(False)
+        fig.colorbar(im, ax=ax, shrink=0.85)
+    fig.tight_layout()
+    save(fig, path)
+    return fig

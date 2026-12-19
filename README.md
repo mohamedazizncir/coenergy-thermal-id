@@ -7,6 +7,7 @@
 - [Méthodologie & Traitement des données](#méthodologie--traitement-des-données)
 - [Modèle & Contrainte physique](#modèle--contrainte-physique)
 - [Résultats](#résultats)
+  - [Analyse critique des erreurs](#analyse-critique-des-erreurs)
   - [Version 1 contre version finale](#version-1-complexe-contre-version-finale-simple)
 - [Pourquoi HLC_mit n'est pas identifiable](#pourquoi-hlc_mit-nest-pas-identifiable)
 - [Quel essai choisir ?](#quel-essai-choisir-)
@@ -185,9 +186,23 @@ Ce qu'il faut retenir :
 - **Le CNN est le meilleur sur les 6 indicateurs.** Le plus grand gain est sur $HLC_{ext}$ : l'erreur passe de 30 % (médiane) à 14 %, et le R² atteint 0,68.
 - **Le gradient boosting fait à peine mieux que la médiane.** 8 indices résumés ne suffisent pas : l'information utile est dans la **forme** de la courbe, que le CNN lit en entier.
 - **Les R² restent modérés** (0,4 à 0,7, hors $HLC_{mit}$). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
-- **Les prédictions sont resserrées vers le centre** : les bâtiments extrêmes (très isolés ou très déperditifs) sont ramenés vers la moyenne. C'est le comportement attendu quand l'information manque : le modèle répond une valeur prudente.
+- **Les prédictions sont resserrées vers le centre** : les bâtiments extrêmes (très isolés ou très déperditifs) sont ramenés vers la moyenne (détail ci-dessous).
 - **Pas de sur-apprentissage** : à la fin, l'erreur de validation rejoint celle d'entraînement. La bosse des époques 3 à 5 correspond au moment où le *learning rate* est le plus élevé ; elle disparaît quand il redescend. Un premier entraînement, avec arrêt anticipé, s'était arrêté sur cette bosse (R² du HLC 0,27) : je l'ai relancé sans arrêt anticipé.
 - **$HLC_{mit}$ n'est pas mieux prédit que par la médiane**, par aucun modèle. La section suivante explique pourquoi.
+
+### Analyse critique des erreurs
+
+**Incertitude des scores.** Les intervalles de confiance à 95 % (bootstrap, 200 tirages sur les 200 000 simulations de test) sont très étroits : R² du HLC entre 0,396 et 0,402, erreur entre 12,35 % et 12,43 %. Les écarts avec les baselines sont donc largement significatifs. Ces intervalles ne mesurent pas la variabilité d'un entraînement à l'autre (une seule graine).
+
+**Erreur selon le bâtiment.** On range les bâtiments en 5 groupes égaux selon la vraie valeur de chaque indicateur :
+
+![Biais selon le bâtiment](docs/figures/results_bias.png)
+
+- **Au centre, le modèle est précis** : environ 9 % d'erreur sur le HLC pour les bâtiments « moyens ».
+- **Aux extrêmes, il ramène vers la moyenne** : le cinquième des bâtiments au HLC le plus faible est surestimé de 19 % en moyenne, le cinquième le plus élevé est sous-estimé de 16 %. Même chose pour les τ (+21 % / −16 %).
+- **$HLC_{mit}$ est l'extrême de ce comportement** (+44 % / −26 %) : le modèle répond presque la même valeur pour tous les bâtiments, faute d'information (voir plus bas).
+
+C'est le comportement attendu quand la mesure ne suffit pas à trancher : face à des bâtiments indiscernables (constat 4), la réponse la plus sûre est une valeur prudente. Pour un usage réel, il faut donc se méfier des bâtiments annoncés comme très performants ou très déperditifs.
 
 ### Version 1 (complexe) contre version finale (simple)
 
@@ -287,7 +302,14 @@ Les 200 000 essais de test sont rangés en 5 groupes égaux selon chaque réglag
 
 Explication simple : un chauffage **souvent allumé, sans commutations trop rapides**, fait monter la température plus haut et plus régulièrement. Le signal dépasse alors nettement la précision du capteur (0,1 °C), et la réponse du bâtiment devient lisible.
 
-**Compromis HLC ↔ τ** : il n'y en a pas de marqué. Les mêmes réglages aident les trois familles : la probabilité d'être allumé est meilleure vers 0,7 pour le HLC comme pour les τ, et les créneaux longs aident les deux. La puissance n'a d'effet que sur $HLC_{ext}$, et cet effet est faible.
+**Réglages combinés.** Les deux réglages qui comptent sont croisés (4 × 4 groupes, environ 12 500 essais par case) :
+
+![Carte des réglages](docs/figures/results_map.png)
+
+- **Le pire cas est le même pour les deux familles** : un chauffage rarement allumé (p ≈ 0,5) avec des créneaux courts (0,25 h), soit 14,7 % d'erreur sur le HLC et 16,5 % sur les τ.
+- **À probabilité faible, des créneaux longs compensent** en grande partie (HLC 11,8 % avec des créneaux de 1,75 h). À probabilité élevée, la durée des créneaux ne compte presque plus.
+
+**Compromis HLC ↔ τ : faible, mais réel.** Le HLC est le mieux estimé à probabilité moyenne (p ≈ 0,63, créneaux de 0,75 h : 11,6 %). Les τ préfèrent un chauffage plus souvent allumé (p ≈ 0,78, créneaux de 1,75 h : 12,8 %). Ce second réglage reste très bon pour le HLC (12,0 %) : c'est le meilleur compromis. La V1 avait trouvé exactement les deux mêmes zones (p ≈ 0,63 et 0,74 h pour le HLC, p ≈ 0,77 et 1,75 h pour les τ). La puissance n'a d'effet que sur $HLC_{ext}$, et cet effet est faible.
 
 ### 2. Quelle durée d'essai ?
 
@@ -305,7 +327,7 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 
 ## Recommandations
 
-1. **Chauffer souvent, sans commuter trop vite** : probabilité d'être allumé ≥ 0,7 et créneaux d'au moins 0,5 h. La puissance peut rester basse (4 à 5 kW) : aucune perte de précision, et même un léger gain sur $HLC_{ext}$.
+1. **Chauffer souvent, par créneaux longs** : probabilité d'être allumé autour de 0,8 et créneaux de 1,5 à 2 h. C'est le meilleur compromis entre le HLC (12,0 %) et les τ (12,8 %). Il faut surtout éviter de combiner un chauffage rare et des créneaux courts (jusqu'à 14,7 % et 16,5 %). La puissance peut rester basse (4 à 5 kW) : aucune perte de précision, et même un léger gain sur $HLC_{ext}$.
 2. **Garder l'essai de 8 h**, et ne jamais descendre sous 4 h : en dessous, le HLC n'est plus mesurable.
 3. **Si possible, un capteur à 0,01 °C** : c'est le gain le plus simple à obtenir sur les trois familles.
 4. **Pour $HLC_{mit}$, changer l'essai, pas le modèle** : mesurer la température du logement voisin, ou le chauffer aussi, pour séparer les deux chemins de chaleur.
@@ -339,6 +361,7 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 │   ├── report.ipynb            # Rapport exécutable
 │   └── kaggle_train.ipynb      # Exécution sur GPU Kaggle
 ├── tests/                      # Tests unitaires
+├── rapport/rapport.tex         # Rapport écrit (LaTeX), même contenu que ce README
 ├── docs/figures/               # Figures
 ├── artifacts/                  # Résultats (métriques, historiques, poids du modèle)
 ├── pyproject.toml

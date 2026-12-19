@@ -7,7 +7,14 @@ import pandas as pd
 import torch
 
 from thermid.data import split_by_batch
-from thermid.evaluate import error_by_param, metrics, physics_violations
+from thermid.evaluate import (
+    bias_by_true_value,
+    bootstrap_ci,
+    error_by_param,
+    error_map,
+    metrics,
+    physics_violations,
+)
 from thermid.features import FEATURE_NAMES, make_inputs, sensor_model, simple_features
 from thermid.model import PhysicsHead, ThermalCNN, log_mse_loss
 
@@ -95,3 +102,22 @@ def test_error_by_param_bins() -> None:
         df[f"err_{fam}"] = 10 + 5 * df["p"]  # l'erreur augmente avec le réglage
     t = error_by_param(df, "p", n_bins=5)
     assert len(t) == 5 and t["HLC"].is_monotonic_increasing
+
+
+def test_bootstrap_and_bias() -> None:
+    """Intervalles de confiance ordonnés ; biais nul pour un modèle parfait."""
+    rng = np.random.default_rng(0)
+    y = rng.uniform(10, 100, size=(2_000, 6))
+    noisy = y * rng.uniform(0.9, 1.1, size=y.shape)
+    ci = bootstrap_ci(y, noisy, n_boot=50)
+    assert (ci["R2_bas"] <= ci["R2_haut"]).all() and (ci["MAPE_bas"] <= ci["MAPE_haut"]).all()
+    bias = bias_by_true_value(y, y)
+    assert np.allclose(bias["biais_%"], 0) and len(bias) == 6 * 5
+
+
+def test_error_map_shape() -> None:
+    """La carte croisée a une case par combinaison de groupes."""
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame({"a": rng.uniform(size=4_000), "b": rng.uniform(size=4_000), "err_HLC": 1.0})
+    m = error_map(df, "a", "b", "HLC", n_bins=4)
+    assert m.shape == (4, 4) and np.allclose(m.to_numpy(), 1.0)
