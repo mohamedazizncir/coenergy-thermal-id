@@ -259,7 +259,7 @@ def plot_model_comparison(table: pd.DataFrame, metric: str = "MAPE_%", path=None
     ax.axhline(0, color="#bbbbbb", lw=0.8)
     ax.legend(ncols=len(models), fontsize=8.5, loc="upper left")
     ax.set_title(
-        f"{label} sur les 200 000 simulations de test — plus bas est meilleur"
+        f"{label.capitalize()} sur les 200 000 simulations de test — plus bas est meilleur"
         if metric == "MAPE_%"
         else f"{label} sur le test"
     )

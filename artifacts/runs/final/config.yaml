@@ -1,0 +1,26 @@
+name: final
+seed: 0
+train_fraction: 1.0
+val_batches:
+- 33
+- 34
+- 35
+- 36
+test_batches:
+- 37
+- 38
+- 39
+- 40
+temp_decimals: 1
+seq_hours: null
+use_energy: false
+channels: 64
+n_blocks: 6
+hidden: 128
+dropout: 0.1
+epochs: 12
+batch_size: 512
+lr: 0.002
+weight_decay: 0.0001
+patience: 3
+amp: true

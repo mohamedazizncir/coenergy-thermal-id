@@ -1,8 +1,8 @@
 # données (≈ 4 Go bruts + cache) — téléchargées par scripts/download_data.py
 data/
-# poids intermédiaires des ablations (seuls les poids du modèle final sont versionnés)
-artifacts/runs/abl_*/model.pt
+# prédictions du test : seules celles du modèle final sont versionnées (lues par report.ipynb)
 artifacts/**/*.npz
+!artifacts/runs/final/test_predictions.npz
 artifacts/**/*.csv.gz
 artifacts/baselines/*.npy
 # environnement

@@ -62,7 +62,7 @@ Aucun modèle ne peut les distinguer : une partie de l'erreur est due à l'essai
 Le découpage se fait **par fichier**, pour qu'aucune simulation ne soit partagée :
 
 - **80 %** pour l'entraînement (`train`, fichiers 1 à 32, 1,6 M simulations)
-- **10 %** pour la validation (`val`, fichiers 33 à 36) : choix du meilleur moment pour arrêter l'entraînement
+- **10 %** pour la validation (`val`, fichiers 33 à 36) : on garde l'époque où le modèle est le meilleur sur ces données
 - **10 %** pour le test (`test`, fichiers 37 à 40, 200 000 simulations) : utilisé une seule fois, à la fin
 
 **Capteur** : comme l'impose l'énoncé, la température est arrondie à 0,1 °C avant d'être donnée aux modèles.
@@ -115,7 +115,45 @@ Trois métriques, chacune répond à une question :
 - **Erreur (%)** : de combien en pourcentage ?
 - **R²** : quelle part des différences entre bâtiments le modèle explique-t-il ? (0 = pas mieux que la médiane, 1 = parfait)
 
-_(résultats du test : entraînement en cours sur Kaggle)_
+**Erreur moyenne (%)** — plus bas est meilleur, le meilleur en gras :
+
+<!-- RESULTS_MAPE -->
+| Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
+|---|---:|---:|---:|---:|---:|---:|
+| Médiane | 17.2 % | 29.6 % | 22.3 % | 19.2 % | 17.3 % | 19.6 % |
+| Gradient boosting | 16.5 % | 27.0 % | 21.5 % | 17.0 % | 16.5 % | 17.3 % |
+| CNN | **13.6 %** | **17.0 %** | **21.4 %** | **15.7 %** | **13.9 %** | **16.0 %** |
+
+**MAE** (W/K pour HLC, heures pour τ) :
+
+<!-- RESULTS_MAE -->
+| Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
+|---|---:|---:|---:|---:|---:|---:|
+| Médiane | 35.2 | 28.6 | 22.3 | 27.6 | 7.4 | 25.4 |
+| Gradient boosting | 34.3 | 27.4 | 21.8 | 24.4 | 7.0 | 22.4 |
+| CNN | **29.4** | **18.3** | **21.5** | **21.9** | **5.9** | **20.1** |
+
+**R²** — plus haut est meilleur :
+
+<!-- RESULTS_R2 -->
+| Modèle | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
+|---|---:|---:|---:|---:|---:|---:|
+| Médiane | 0.00 | 0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
+| Gradient boosting | 0.04 | 0.05 | 0.03 | 0.20 | 0.10 | 0.21 |
+| CNN | **0.27** | **0.50** | **0.06** | **0.38** | **0.35** | **0.38** |
+
+**Contraintes physiques** : 0 % de violation sur le test ($HLC = HLC_{ext} + HLC_{mit}$, valeurs positives, $\tau_n < \tau_\infty < \tau_b$), par construction.
+
+![Comparaison des modèles](docs/figures/results_comparison.png)
+
+![Prédit contre vrai](docs/figures/results_pred_vs_true.png)
+
+Ce qu'il faut retenir :
+
+- **Le CNN est le meilleur sur les 6 indicateurs.** Le plus grand gain est sur $HLC_{ext}$ : l'erreur passe de 30 % (médiane) à 17 %.
+- **Le gradient boosting fait à peine mieux que la médiane.** 8 indices résumés ne suffisent pas : l'information utile est dans la **forme** de la courbe, que le CNN lit en entier.
+- **Les R² restent modérés** (0,3 à 0,5). C'est cohérent avec le constat 4 : des bâtiments différents donnent la même mesure, une partie de l'erreur vient donc de l'essai lui-même.
+- **$HLC_{mit}$ n'est pas mieux prédit que par la médiane**, par aucun modèle. La section suivante explique pourquoi.
 
 ## Pourquoi HLC_mit n'est pas identifiable
 
@@ -138,16 +176,53 @@ Trois questions, une figure chacune :
 
 Chaque étude ne change **qu'une seule chose** par rapport à une référence commune (`configs/studies/`, 400 000 simulations).
 
-_(résultats : entraînement en cours sur Kaggle)_
+### 1. Quels réglages de l'essai ?
+
+Les 200 000 essais de test sont rangés en 5 groupes égaux selon chaque réglage. Pour chaque groupe, on calcule l'erreur moyenne du modèle final (intervalle de confiance à 95 % : environ ± 0,1 point, trop fin pour être visible).
+
+![Réglages de l'essai](docs/figures/results_settings.png)
+
+<!-- RESULTS_SETTINGS -->
+| Réglage | Effet sur l'erreur | Indicateurs concernés |
+|---|---|---|
+| **Probabilité d'être allumé** | le levier principal : de 0,46 à 0,94, l'erreur sur $HLC_{ext}$ passe de 22 % à 13 %, celle sur les τ de 18 % à 14 % | HLC, $HLC_{ext}$, CDT |
+| **Durée des créneaux** | 2ᵉ levier : de 0,2 h à 1,8 h, l'erreur sur $HLC_{ext}$ passe de 21 % à 14 % | HLC, $HLC_{ext}$, CDT |
+| **Puissance** | presque sans effet (moins d'un point) ; les τ sont un peu meilleurs à faible puissance | — |
+| *(tous)* | l'erreur sur $HLC_{mit}$ reste entre 21 % et 22 % quel que soit le réglage | $HLC_{mit}$ |
+
+Explication simple : un chauffage **souvent allumé, par longs créneaux**, fait monter la température plus haut et plus régulièrement. Le signal dépasse alors nettement la précision du capteur (0,1 °C), et la réponse du bâtiment devient lisible.
+
+**Compromis HLC ↔ τ** : il n'y en a pas de marqué. Les mêmes réglages aident les trois familles. Seule la puissance tire un peu dans des sens différents, avec un effet faible.
+
+### 2. Quelle durée d'essai ?
+
+![Durée de l'essai](docs/figures/results_duration.png)
+
+<!-- RESULTS_DURATION -->
+Chaque heure d'essai en plus aide. En 2 h, on n'obtient presque rien sur le HLC (R² 0,08). À 8 h, on atteint 0,30. Les τ sont plus faciles à obtenir tôt (R² 0,20 dès 2 h), car la forme de la montée en température dépend directement de l'inertie.
+
+### 3. Quel capteur ?
+
+![Résolution du capteur](docs/figures/results_sensor.png)
+
+<!-- RESULTS_SENSOR -->
+Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 0,39, et celui des τ de 0,39 à 0,46. C'est un gain du même ordre que de passer de 4 h à 8 h d'essai.
+
+*Et l'énergie injectée ?* Donner aussi au CNN l'énergie cumulée $\int U\,dt$ n'apporte presque rien (R² du HLC : 0,30 → 0,33). Le CNN la retrouve déjà seul à partir de $U(t)$, on garde donc les deux courbes de l'énoncé.
 
 ## Recommandations
 
-_(rédigées à partir des résultats)_
+1. **Chauffer souvent et longtemps** : probabilité d'être allumé ≥ 0,7 et créneaux d'au moins 1,5 h. La puissance peut rester basse (4 à 5 kW) sans perte de précision.
+2. **Garder l'essai de 8 h**, et ne jamais descendre sous 4 h : en dessous, le HLC n'est plus mesurable.
+3. **Si possible, un capteur à 0,01 °C** : c'est le gain le plus simple à obtenir sur les trois familles.
+4. **Pour $HLC_{mit}$, changer l'essai, pas le modèle** : mesurer la température du logement voisin, ou le chauffer aussi, pour séparer les deux chemins de chaleur.
 
 ## Limites
 
 - **Simulations uniquement**, avec une seule météo et un seul type de bâtiment : la transposition à un bâtiment réel reste à valider.
-- **Un seul entraînement par configuration** : les petits écarts entre études ne sont pas significatifs.
+- **Un seul entraînement par configuration** : les petits écarts entre études (moins de 0,02 de R²) ne sont pas significatifs.
+- **Les études utilisent 400 000 simulations** (pour tenir dans le temps de calcul) : elles comparent des configurations entre elles. Leurs chiffres absolus ne sont pas ceux du modèle final.
+- **La précision reste limitée** (R² 0,3 à 0,5) : une partie de l'erreur vient de l'essai (bâtiments indiscernables), pas du modèle.
 
 ## Structure du projet
 
@@ -168,7 +243,8 @@ _(rédigées à partir des résultats)_
 │   └── studies/                # Études : capteur, durée de l'essai, entrée énergie
 ├── notebooks/
 │   ├── report.ipynb            # Rapport exécutable
-│   └── kaggle_train.ipynb      # Exécution sur GPU Kaggle
+│   ├── kaggle_train.ipynb      # Exécution complète sur GPU Kaggle
+│   └── kaggle_final.ipynb      # Ré-entraînement du modèle final seul
 ├── tests/                      # Tests unitaires
 ├── docs/figures/               # Figures
 ├── artifacts/                  # Résultats (métriques, historiques, poids du modèle)
