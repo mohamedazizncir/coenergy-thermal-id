@@ -1,9 +1,0 @@
-# Test rapide du pipeline sur un PC sans GPU (fichiers 1 à 18) — pas un résultat
-name: smoke_local
-train_fraction: 0.02
-val_batches: [17]
-test_batches: [18]
-epochs: 1
-batch_size: 256
-channels: 32
-hidden: 64
