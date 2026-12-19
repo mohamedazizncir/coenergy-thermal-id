@@ -361,7 +361,6 @@ Un capteur 10 fois plus précis (0,01 °C) fait passer le R² du HLC de 0,30 à 
 │   ├── report.ipynb            # Rapport exécutable
 │   └── kaggle_train.ipynb      # Exécution sur GPU Kaggle
 ├── tests/                      # Tests unitaires
-├── rapport/rapport.tex         # Rapport écrit (LaTeX), même contenu que ce README
 ├── docs/figures/               # Figures
 ├── artifacts/                  # Résultats (métriques, historiques, poids du modèle)
 ├── pyproject.toml
