@@ -264,7 +264,7 @@ Explication simple : un chauffage **souvent allumé, sans commutations trop rapi
 
 ![Durée de l'essai](docs/figures/results_duration.png)
 
-Chaque heure d'essai en plus aide. En 2 h, on n'obtient presque rien sur le HLC (R² 0,08). À 8 h, on atteint 0,30. Les τ sont plus faciles à obtenir tôt (R² 0,20 dès 2 h), car la forme de la montée en température dépend directement de l'inertie.
+Chaque heure d'essai en plus aide. En 2 h, on n'obtient presque rien sur le HLC (R² 0,08). À 8 h, on atteint 0,30 (modèle des études, 400 000 simulations). Les τ sont plus faciles à obtenir tôt (R² 0,20 dès 2 h), car la forme de la montée en température dépend directement de l'inertie.
 
 ### 3. Quel capteur ?
 
