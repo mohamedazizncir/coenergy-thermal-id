@@ -5,5 +5,7 @@ temp_decimals: 1     # capteur 0,1 °C, comme dans l'énoncé
 seq_hours: null      # essai complet de 8 h
 use_energy: false
 epochs: 12
+patience: 12         # pas d'arrêt anticipé : le learning rate (OneCycle) doit redescendre
+                     # jusqu'au bout ; on garde quand même la meilleure époque en validation
 batch_size: 512
 lr: 0.002
