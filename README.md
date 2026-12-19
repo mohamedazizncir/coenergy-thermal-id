@@ -191,6 +191,35 @@ Ce qu'il faut retenir :
 
 ### Version 1 (complexe) contre version finale (simple)
 
+Avant le modèle final, j'ai construit une version plus riche (V1) en combinant les meilleures idées des travaux étudiés. Elle a été évaluée dans les mêmes conditions : même découpage, même capteur 0,1 °C, même test.
+
+**L'approche de la V1 :**
+
+- **ThermalNet** : CNN dilaté (6 blocs résiduels), puis une **BiGRU** sur la séquence sous-échantillonnée et un **pooling par attention** ;
+- **4 courbes d'entrée** : $T - T_0$, $U$, l'énergie cumulée $E(t) = \int_0^t U\,dt$ et le gain apparent $\Delta T / E$ ;
+- **17 indices physiques** ajoutés à la tête : échauffements, pente finale, saut initial, énergie, statistiques de puissance, commutations, et les paramètres d'un **modèle 1R1C** ajusté sur chaque courbe ($H$, $C$, $\tau = C/H$…) ;
+- **une incertitude prédite** par indicateur (perte gaussienne), pour donner un intervalle de confiance ;
+- la même tête physique, et 4 baselines : constante, 1R1C, Ridge et gradient boosting sur les 17 indices.
+
+**Ses résultats** (1,6 M simulations, 10 époques, 0 % de violation physique) :
+
+| R² sur le test | HLC | HLC<sub>ext</sub> | HLC<sub>mit</sub> | τ<sub>b</sub> | τ<sub>n</sub> | τ<sub>∞</sub> |
+|---|---:|---:|---:|---:|---:|---:|
+| Constante | 0.00 | 0.00 | -0.01 | -0.03 | -0.03 | -0.03 |
+| 1R1C | -0.01 | -0.02 | -0.01 | 0.01 | 0.00 | 0.01 |
+| Ridge (17 indices) | 0.03 | 0.02 | 0.03 | 0.18 | 0.07 | 0.18 |
+| Gradient boosting (17 indices) | 0.06 | 0.10 | 0.04 | 0.26 | 0.13 | 0.27 |
+| **ThermalNet (V1)** | **0.43** | **0.72** | **0.09** | **0.47** | **0.46** | **0.47** |
+| *Erreur ThermalNet (%)* | *12.2* | *13.2* | *20.9* | *13.7* | *12.5* | *14.0* |
+| *Couverture de l'intervalle à 95 %* | *95.7 %* | *96.0 %* | *96.2 %* | *95.5 %* | *95.6 %* | *95.6 %* |
+
+- Le **1R1C** (un mur, une capacité) ne prédit rien : un modèle physique trop simple ne suffit pas sur 8 h pour un bâtiment lourd.
+- L'**incertitude** était bien calibrée : les intervalles à 95 % contenaient la vraie valeur dans 95,5 à 96,2 % des cas.
+- Les **ablations** (400 000 simulations) donnaient déjà les mêmes leçons que la V2. Capteur 0,01 °C : R² du HLC de 0,35 à 0,46, et 0,49 avec un capteur parfait. Essai de 2 h : R² du HLC de 0,08.
+- L'**étude des protocoles** menait aux mêmes conclusions : la probabilité d'être allumé est le levier principal (erreur sur $HLC_{ext}$ de 16,5 % à 11,2 %), les créneaux très courts dégradent l'estimation, la puissance compte peu, et rien ne change $HLC_{mit}$. Le protocole explique toutefois moins de 4 % de la variance de l'erreur d'une simulation à l'autre.
+
+**Pourquoi j'ai simplifié.** Les ablations ont montré que le GRU et les 17 indices (dont le 1R1C) n'apportaient rien. La V1 était difficile à expliquer pour un gain que les mesures ne retrouvaient pas. Les tableaux suivants comparent les deux versions.
+
 Même entraînement (400 000 simulations, 8 époques), même test (200 000 simulations). Chaque colonne de la V1 retire un seul élément :
 
 | R² sur le test | V1 complète | V1 sans GRU | V1 sans les 17 indices | V2 + énergie | **V2 (finale)** |
